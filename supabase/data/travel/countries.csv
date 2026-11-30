@@ -1,0 +1,250 @@
+code,name,currency_code,secondary_currency_code,continent,visa_information_url,visa_link_policy
+AD,Andorra,EUR,,Europe,,name_only
+AE,United Arab Emirates,AED,,Asia,,name_only
+AF,Afghanistan,AFN,,Asia,,name_only
+AG,Antigua & Barbuda,XCD,,Americas,,name_only
+AI,Anguilla,XCD,,Americas,,name_only
+AL,Albania,ALL,,Europe,,name_only
+AM,Armenia,AMD,,Asia,,name_only
+AO,Angola,AOA,,Africa,,name_only
+AR,Argentina,ARS,,Americas,,name_only
+AS,American Samoa,USD,,Oceania,,name_only
+AT,Austria,EUR,,Europe,,name_only
+AU,Australia,AUD,,Oceania,,name_only
+AW,Aruba,AWG,,Americas,,name_only
+AX,Åland Islands,EUR,,Europe,,name_only
+AZ,Azerbaijan,AZN,,Asia,,name_only
+BA,Bosnia,BAM,,Europe,,name_only
+BB,Barbados,BBD,,Americas,,name_only
+BD,Bangladesh,BDT,,Asia,,name_only
+BE,Belgium,EUR,,Europe,,name_only
+BF,Burkina Faso,XOF,,Africa,,name_only
+BG,Bulgaria,EUR,,Europe,,name_only
+BH,Bahrain,BHD,,Asia,,name_only
+BI,Burundi,BIF,,Africa,,name_only
+BJ,Benin,XOF,,Africa,,name_only
+BL,St. Barthélemy,EUR,,Americas,,name_only
+BM,Bermuda,BMD,,Americas,,name_only
+BN,Brunei,BND,,Asia,,name_only
+BO,Bolivia,BOB,,Americas,,name_only
+BQ,Caribbean Netherlands,USD,,Americas,,name_only
+BR,Brazil,BRL,,Americas,,name_only
+BS,Bahamas,BSD,,Americas,,name_only
+BT,Bhutan,BTN,,Asia,,name_only
+BV,Bouvet Island,NOK,,Americas,,name_only
+BW,Botswana,BWP,,Africa,,name_only
+BY,Belarus,BYN,,Europe,,name_only
+BZ,Belize,BZD,,Americas,,name_only
+CA,Canada,CAD,,Americas,,name_only
+CC,Cocos Islands,AUD,,Oceania,,name_only
+CD,Congo - Kinshasa,CDF,,Africa,,name_only
+CF,Central African Republic,XAF,,Africa,,name_only
+CG,Congo - Brazzaville,XAF,,Africa,,name_only
+CH,Switzerland,CHF,,Europe,,name_only
+CI,Côte d’Ivoire,XOF,,Africa,,name_only
+CK,Cook Islands,NZD,,Oceania,,name_only
+CL,Chile,CLP,,Americas,,name_only
+CM,Cameroon,XAF,,Africa,,name_only
+CN,China,CNY,,Asia,,name_only
+CO,Colombia,COP,,Americas,,name_only
+CR,Costa Rica,CRC,,Americas,,name_only
+CU,Cuba,CUP,,Americas,,name_only
+CV,Cape Verde,CVE,,Africa,,name_only
+CW,Curaçao,XCG,,Americas,,name_only
+CX,Christmas Island,AUD,,Oceania,,name_only
+CY,Cyprus,EUR,,Asia,,name_only
+CZ,Czechia,CZK,,Europe,,name_only
+DE,Germany,EUR,,Europe,,name_only
+DJ,Djibouti,DJF,,Africa,,name_only
+DK,Denmark,DKK,,Europe,,name_only
+DM,Dominica,XCD,,Americas,,name_only
+DO,Dominican Republic,DOP,,Americas,,name_only
+DZ,Algeria,DZD,,Africa,,name_only
+EC,Ecuador,USD,,Americas,,name_only
+EE,Estonia,EUR,,Europe,,name_only
+EG,Egypt,EGP,,Africa,,name_only
+EH,Western Sahara,MAD,,Africa,,name_only
+ER,Eritrea,ERN,,Africa,,name_only
+ES,Spain,EUR,,Europe,,name_only
+ET,Ethiopia,ETB,,Africa,,name_only
+FI,Finland,EUR,,Europe,,name_only
+FJ,Fiji,FJD,,Oceania,,name_only
+FK,Falkland Islands,FKP,,Americas,,name_only
+FM,Micronesia,USD,,Oceania,,name_only
+FO,Faroe Islands,DKK,,Europe,,name_only
+FR,France,EUR,,Europe,,name_only
+GA,Gabon,XAF,,Africa,,name_only
+GB,UK,GBP,,Europe,,name_only
+GD,Grenada,XCD,,Americas,,name_only
+GE,Georgia,GEL,,Asia,,name_only
+GF,French Guiana,EUR,,Americas,,name_only
+GG,Guernsey,GBP,,Europe,,name_only
+GH,Ghana,GHS,,Africa,,name_only
+GI,Gibraltar,GIP,,Europe,,name_only
+GL,Greenland,DKK,,Americas,,name_only
+GM,Gambia,GMD,,Africa,,name_only
+GN,Guinea,GNF,,Africa,,name_only
+GP,Guadeloupe,EUR,,Americas,,name_only
+GQ,Equatorial Guinea,XAF,,Africa,,name_only
+GR,Greece,EUR,,Europe,,name_only
+GS,South Georgia & South Sandwich Islands,GBP,,Americas,,name_only
+GT,Guatemala,GTQ,,Americas,,name_only
+GU,Guam,USD,,Oceania,,name_only
+GW,Guinea-Bissau,XOF,,Africa,,name_only
+GY,Guyana,GYD,,Americas,,name_only
+HK,Hong Kong,HKD,,Asia,,name_only
+HM,Heard & McDonald Islands,AUD,,Oceania,,name_only
+HN,Honduras,HNL,,Americas,,name_only
+HR,Croatia,EUR,,Europe,,name_only
+HT,Haiti,HTG,,Americas,,name_only
+HU,Hungary,HUF,,Europe,,name_only
+ID,Indonesia,IDR,,Asia,,name_only
+IE,Ireland,EUR,,Europe,,name_only
+IL,Israel,ILS,,Asia,,name_only
+IM,Isle of Man,GBP,,Europe,,name_only
+IN,India,INR,,Asia,,name_only
+IO,British Indian Ocean Territory,USD,,Africa,,name_only
+IQ,Iraq,IQD,,Asia,,name_only
+IR,Iran,IRR,,Asia,,name_only
+IS,Iceland,ISK,,Europe,,name_only
+IT,Italy,EUR,,Europe,,name_only
+JE,Jersey,GBP,,Europe,,name_only
+JM,Jamaica,JMD,,Americas,,name_only
+JO,Jordan,JOD,,Asia,,name_only
+JP,Japan,JPY,,Asia,,name_only
+KE,Kenya,KES,,Africa,,name_only
+KG,Kyrgyzstan,KGS,,Asia,,name_only
+KH,Cambodia,KHR,,Asia,,name_only
+KI,Kiribati,AUD,,Oceania,,name_only
+KM,Comoros,KMF,,Africa,,name_only
+KN,St. Kitts & Nevis,XCD,,Americas,,name_only
+KP,North Korea,KPW,,Asia,,name_only
+KR,South Korea,KRW,,Asia,,name_only
+KW,Kuwait,KWD,,Asia,,name_only
+KY,Cayman Islands,KYD,,Americas,,name_only
+KZ,Kazakhstan,KZT,,Asia,,name_only
+LA,Laos,LAK,,Asia,,name_only
+LB,Lebanon,LBP,,Asia,,name_only
+LC,St. Lucia,XCD,,Americas,,name_only
+LI,Liechtenstein,CHF,,Europe,,name_only
+LK,Sri Lanka,LKR,,Asia,,name_only
+LR,Liberia,LRD,,Africa,,name_only
+LS,Lesotho,ZAR,,Africa,,name_only
+LT,Lithuania,EUR,,Europe,,name_only
+LU,Luxembourg,EUR,,Europe,,name_only
+LV,Latvia,EUR,,Europe,,name_only
+LY,Libya,LYD,,Africa,,name_only
+MA,Morocco,MAD,,Africa,,name_only
+MC,Monaco,EUR,,Europe,,name_only
+MD,Moldova,MDL,,Europe,,name_only
+ME,Montenegro,EUR,,Europe,,name_only
+MF,St. Martin,EUR,,Americas,,name_only
+MG,Madagascar,MGA,,Africa,,name_only
+MH,Marshall Islands,USD,,Oceania,,name_only
+MK,North Macedonia,MKD,,Europe,,name_only
+ML,Mali,XOF,,Africa,,name_only
+MM,Myanmar,MMK,,Asia,,name_only
+MN,Mongolia,MNT,,Asia,,name_only
+MO,Macao,MOP,,Asia,,name_only
+MP,Northern Mariana Islands,USD,,Oceania,,name_only
+MQ,Martinique,EUR,,Americas,,name_only
+MR,Mauritania,MRU,,Africa,,name_only
+MS,Montserrat,XCD,,Americas,,name_only
+MT,Malta,EUR,,Europe,,name_only
+MU,Mauritius,MUR,,Africa,,name_only
+MV,Maldives,MVR,USD,Asia,,name_only
+MW,Malawi,MWK,,Africa,,name_only
+MX,Mexico,MXN,,Americas,,name_only
+MY,Malaysia,MYR,,Asia,,name_only
+MZ,Mozambique,MZN,,Africa,,name_only
+NA,Namibia,NAD,,Africa,,name_only
+NC,New Caledonia,XPF,,Oceania,,name_only
+NE,Niger,XOF,,Africa,,name_only
+NF,Norfolk Island,AUD,,Oceania,,name_only
+NG,Nigeria,NGN,,Africa,,name_only
+NI,Nicaragua,NIO,,Americas,,name_only
+NL,Netherlands,EUR,,Europe,,name_only
+NO,Norway,NOK,,Europe,,name_only
+NP,Nepal,NPR,,Asia,,name_only
+NR,Nauru,AUD,,Oceania,,name_only
+NU,Niue,NZD,,Oceania,,name_only
+NZ,New Zealand,NZD,,Oceania,,name_only
+OM,Oman,OMR,,Asia,,name_only
+PA,Panama,PAB,,Americas,,name_only
+PE,Peru,PEN,,Americas,,name_only
+PF,French Polynesia,XPF,,Oceania,,name_only
+PG,Papua New Guinea,PGK,,Oceania,,name_only
+PH,Philippines,PHP,,Asia,,name_only
+PK,Pakistan,PKR,,Asia,,name_only
+PL,Poland,PLN,,Europe,,name_only
+PM,St. Pierre & Miquelon,EUR,,Americas,,name_only
+PN,Pitcairn,NZD,,Oceania,,name_only
+PR,Puerto Rico,USD,,Americas,,name_only
+PS,Palestine,ILS,,Asia,,name_only
+PT,Portugal,EUR,,Europe,,name_only
+PW,Palau,USD,,Oceania,,name_only
+PY,Paraguay,PYG,,Americas,,name_only
+QA,Qatar,QAR,,Asia,,name_only
+RE,Réunion,EUR,,Africa,,name_only
+RO,Romania,RON,,Europe,,name_only
+RS,Serbia,RSD,,Europe,,name_only
+RU,Russia,RUB,,Europe,,name_only
+RW,Rwanda,RWF,,Africa,,name_only
+SA,Saudi Arabia,SAR,,Asia,,name_only
+SB,Solomon Islands,SBD,,Oceania,,name_only
+SC,Seychelles,SCR,,Africa,,name_only
+SD,Sudan,SDG,,Africa,,name_only
+SE,Sweden,SEK,,Europe,,name_only
+SG,Singapore,SGD,,Asia,,name_only
+SH,St. Helena,SHP,,Africa,,name_only
+SI,Slovenia,EUR,,Europe,,name_only
+SJ,Svalbard & Jan Mayen,NOK,,Europe,,name_only
+SK,Slovakia,EUR,,Europe,,name_only
+SL,Sierra Leone,SLE,,Africa,,name_only
+SM,San Marino,EUR,,Europe,,name_only
+SN,Senegal,XOF,,Africa,,name_only
+SO,Somalia,SOS,,Africa,,name_only
+SR,Suriname,SRD,,Americas,,name_only
+SS,South Sudan,SSP,,Africa,,name_only
+ST,São Tomé & Príncipe,STN,,Africa,,name_only
+SV,El Salvador,USD,,Americas,,name_only
+SX,Sint Maarten,XCG,,Americas,,name_only
+SY,Syria,SYP,,Asia,,name_only
+SZ,Eswatini,SZL,,Africa,,name_only
+TC,Turks & Caicos Islands,USD,,Americas,,name_only
+TD,Chad,XAF,,Africa,,name_only
+TF,French Southern Territories,EUR,,Africa,,name_only
+TG,Togo,XOF,,Africa,,name_only
+TH,Thailand,THB,,Asia,,name_only
+TJ,Tajikistan,TJS,,Asia,,name_only
+TK,Tokelau,NZD,,Oceania,,name_only
+TL,Timor-Leste,USD,,Asia,,name_only
+TM,Turkmenistan,TMT,,Asia,,name_only
+TN,Tunisia,TND,,Africa,,name_only
+TO,Tonga,TOP,,Oceania,,name_only
+TR,Türkiye,TRY,,Asia,,name_only
+TT,Trinidad & Tobago,TTD,,Americas,,name_only
+TV,Tuvalu,AUD,,Oceania,,name_only
+TW,Taiwan,TWD,,Asia,,name_only
+TZ,Tanzania,TZS,,Africa,,name_only
+UA,Ukraine,UAH,,Europe,,name_only
+UG,Uganda,UGX,,Africa,,name_only
+UM,U.S. Outlying Islands,USD,,Oceania,,name_only
+US,US,USD,,Americas,,name_only
+UY,Uruguay,UYU,,Americas,,name_only
+UZ,Uzbekistan,UZS,,Asia,,name_only
+VA,Vatican City,EUR,,Europe,,name_only
+VC,St. Vincent & Grenadines,XCD,,Americas,,name_only
+VE,Venezuela,VES,,Americas,,name_only
+VG,British Virgin Islands,USD,,Americas,,name_only
+VI,U.S. Virgin Islands,USD,,Americas,,name_only
+VN,Vietnam,VND,,Asia,,name_only
+VU,Vanuatu,VUV,,Oceania,,name_only
+WF,Wallis & Futuna,XPF,,Oceania,,name_only
+WS,Samoa,WST,,Oceania,,name_only
+XK,Kosovo,EUR,,Europe,,name_only
+YE,Yemen,YER,,Asia,,name_only
+YT,Mayotte,EUR,,Africa,,name_only
+ZA,South Africa,ZAR,,Africa,,name_only
+ZM,Zambia,ZMW,,Africa,,name_only
+ZW,Zimbabwe,ZWG,,Africa,,name_only

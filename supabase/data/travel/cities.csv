@@ -1,0 +1,31 @@
+geonames_id,country_code,name,region,latitude,longitude,timezone,destination_type
+1260607,IN,Panjim,Goa,15.49574,73.82624,Asia/Kolkata,beach
+1275339,IN,Mumbai,Maharashtra,19.07283,72.88261,Asia/Kolkata,metro
+1273294,IN,Delhi,Delhi,28.65195,77.23149,Asia/Kolkata,metro
+1269515,IN,Jaipur,Rajasthan,26.91962,75.78781,Asia/Kolkata,heritage
+1253986,IN,Udaipur,Rajasthan,24.58584,73.71346,Asia/Kolkata,heritage
+1263967,IN,Manali,Himachal Pradesh,32.2574,77.17481,Asia/Kolkata,hill_station
+1256237,IN,Shimla,Himachal Pradesh,31.10442,77.16662,Asia/Kolkata,hill_station
+1273874,IN,Kochi,Kerala,9.93988,76.26022,Asia/Kolkata,city
+1277333,IN,Bengaluru,Karnataka,12.97194,77.59369,Asia/Kolkata,metro
+1269843,IN,Hyderabad,Telangana,17.38405,78.45636,Asia/Kolkata,metro
+1258128,IN,Rishikesh,Uttarakhand,30.10778,78.29255,Asia/Kolkata,pilgrimage
+1253405,IN,Varanasi,Uttar Pradesh,25.31668,83.01041,Asia/Kolkata,pilgrimage
+1255634,IN,Srinagar,Jammu and Kashmir,34.08565,74.80555,Asia/Kolkata,city
+1259425,IN,Puducherry,Puducherry,11.93381,79.82979,Asia/Kolkata,heritage
+1259385,IN,Port Blair,Andaman and Nicobar,11.66613,92.74635,Asia/Kolkata,island
+1609350,TH,Bangkok,Bangkok,13.75398,100.50144,Asia/Bangkok,metro
+1151254,TH,Phuket,Phuket,7.89059,98.3981,Asia/Bangkok,island
+1645528,ID,Denpasar,Bali,-8.65,115.21667,Asia/Makassar,island
+292223,AE,Dubai,Dubai,25.07725,55.30927,Asia/Dubai,metro
+1880252,SG,Singapore,,1.28967,103.85007,Asia/Singapore,metro
+1735161,MY,Kuala Lumpur,Kuala Lumpur,3.1412,101.68653,Asia/Kuala_Lumpur,metro
+1581130,VN,Hanoi,Hanoi,21.0245,105.84117,Asia/Bangkok,metro
+1248991,LK,Colombo,Western Province,6.93548,79.84868,Asia/Colombo,city
+1283240,NP,Kathmandu,Bagmati Province,27.70169,85.3206,Asia/Kathmandu,city
+2643743,GB,London,England,51.50853,-0.12574,Europe/London,metro
+2988507,FR,Paris,Île-de-France,48.85341,2.3488,Europe/Paris,metro
+1850147,JP,Tokyo,Tokyo,35.6895,139.69171,Asia/Tokyo,metro
+1282027,MV,Male,Kaafu Atoll,4.17521,73.50916,Indian/Maldives,island
+1819729,HK,Hong Kong,,22.27832,114.17469,Asia/Hong_Kong,metro
+745044,TR,Istanbul,Istanbul,41.01384,28.94966,Europe/Istanbul,metro

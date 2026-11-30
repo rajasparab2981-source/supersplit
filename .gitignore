@@ -26,3 +26,6 @@ client_secret*.json
 
 # Database dumps belong in backups/ (ignored); never at the repo root
 /*.sql
+
+# Generated SQL and CLI state (travel data load file is built by scripts/travel/build-load-sql.mjs)
+supabase/.temp/
