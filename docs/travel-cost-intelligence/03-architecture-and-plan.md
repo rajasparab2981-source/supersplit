@@ -1,6 +1,7 @@
 # Travel Cost Intelligence: target architecture and implementation plan
 
-Status: **version 2, for the owner's approval**. Nothing described here is built yet.
+Status: **version 2, approved by the owner on 30 November 2026. Phase 1 is in progress.** Section 19 lists the
+amendments made after the final check; where it differs from the text above, section 19 applies.
 Version 1 was reviewed by five independent reviewers (security, money and units, completeness against the brief, data
 honesty, feasibility); 75 findings survived a second check and are resolved in this version.
 Reads with `00-brief.md` (requirements), `01-existing-architecture.md` (what exists) and
@@ -148,7 +149,7 @@ Allowed values:
   a row is an optional refinement and is usually `any`: a metro fare or an attraction ticket does not depend on style.
 - Admin entry and CSV import take ordinary decimal amounts ("3000.50"); the server converts using the currency's
   `minor_exponent`. Nobody types minor units.
-- Every new or replaced benchmark runs the same checks as an observation (4.5). A row that fails is saved as
+- Every new or replaced benchmark runs the same checks as an observation (4.6). A row that fails is saved as
   `needs_review` unless the admin gives a reason, which is stored.
 - Imports always arrive as `unverified`. `verified` is set only by a separate per-row admin action that records who,
   when and the page checked.
@@ -161,7 +162,7 @@ This is a **deliberate exception** to the house pattern of table-level read acce
 
 | Data | Read | Write |
 |---|---|---|
-| Every `travel_` reference table, `currencies`, `exchange_rates` | **No direct table access for any API role.** Users read through two read functions; admins through admin read functions | Admins, through functions |
+| Every `travel_` reference table, `currencies`, `exchange_rates` | **No direct table access for any API role.** Users read through three read functions; admins through admin read functions | Admins, through functions |
 | Estimates | The owner (row policy) | The owner, through functions |
 | Contributions | The owner (row policy); admins through a function that omits the user id | The owner; admins review |
 | `private.app_admins` | Nobody through the API | The database owner only |
@@ -672,3 +673,150 @@ unlimited data; the planned-lines query is cut at 1,000 rows.
 4. **Automatic exchange rates** using Supabase's built-in scheduler. Recommended: yes.
 5. **Shape of the release.** Recommended: all seven phases, released once, with a preview build first (two builds).
    Alternative: release the estimator first with data maintained from files, and the admin screens in a second release.
+
+## 19. Amendments after the final check (30 November 2026)
+
+A last independent check of version 2 ran while Phase 1 began. It confirmed most findings as resolved and raised the
+points below. **Where this section differs from the text above, this section applies.** It will be folded into the body
+during the Phase 7 documentation pass.
+
+### Row choice and styles
+
+- For accommodation, food and daily local transport, subcategories are alternatives: exactly one is priced. Each style
+  has exactly one default level (table `travel_style_defaults`): Budget: budget hotel, local restaurants, public
+  transport. Comfort: standard hotel, mid-range dining, public transport. Luxury: premium hotel, premium dining, taxi.
+  The brief's "a mix of dining" and "occasional taxis" are not modelled: one level per category, chosen by the user.
+- A level changed in step 2 applies to the selected style only; the other two columns keep their defaults.
+- **Activities are additive:** every attraction the user selects is its own line.
+- An airport transfer (`airport_transfer`, priced per journey) is added on top of the chosen daily transport mode.
+- Style match: the row's style must be the chosen style or `any`; a row of another style is never used.
+- A trip that crosses a season boundary uses the season of its start date for every night, and says so.
+- Rows describe the destination itself. A row whose `geo_scope` is wider is labelled with the place it describes
+  ("Thailand-wide figure"). A figure is never borrowed from another destination.
+
+### Figures that are not a single typical price
+
+- **Fare charts:** stored with low and high from the chart and an admin-chosen typical fare for a distance band named
+  in the label, with a note of how it was chosen. Without that, the chart stays an observation and is not published.
+- **"From" prices:** the figure is the lowest posted price. The line reads "from", and a total that includes one
+  carries the note "includes 'from' prices; the real cost may be higher".
+- **Upper references (ceilings):** subcategory `upper_reference`, style `any`, and only for a place the official
+  table names (`geo_scope = exact`; the database refuses anything else, so a country "Other" row can never be attached
+  to a town). The row stores the table's edition and the row's own effective date. It is shown beside the category line
+  in every style, in the currency published, never in a total. The one shown is the row whose season contains the
+  trip's start date. Wording: "US State Department maximum allowance for its own travellers (<month year> table, row
+  effective <date>): up to US$ X per night. Not a typical price." The meals figure is labelled "meals and incidentals,
+  per day". These rows are re-read every three months; the label always shows the table month and row date.
+- Benchmarks carry `observed_on` (the date the page was read), used for freshness and for the "as of" label.
+
+### Publishing
+
+- A figure from an official source may be saved directly or published from one observation.
+- A figure from **SplitPro research** can only be published from at least **three** approved observations from
+  different establishments. A **community** figure needs **five** different users. Direct saves and imports refuse
+  those two source types.
+- Import outcomes: a structural error (unknown currency, unit not allowed, missing source, bad link) rejects the whole
+  import with a per-row report. A quality flag imports that row as `needs_review`. Every other row arrives unverified.
+- While a replacement row is `needs_review`, the old row stays live.
+- State tourism corporation tariff pages are link-only: no figure is recorded from them without written permission
+  stored on the source.
+
+### Visa line
+
+- One live row per (country, passport, visa type, valid-from). Where several rows are valid on the arrival date, the
+  row marked as the tourist default whose permitted stay covers the trip is used; the others are listed as
+  alternatives. Conditional routes are notes only.
+- A NULL processing or other fee means "none stated". If a component exists but is unpublished, the row is marked and
+  the line reads "at least". A stored fee includes any tax the official page adds (UAE: with its 5 % VAT).
+- Charges every visitor pays whatever their passport (the Bali levy) are `entry_levy` benchmarks, not part of a visa row.
+- "International" means the destination's country differs from India (the app's home country in this release).
+- Wherever this plan says "official link", read: the official source, shown as a link, a home-page link or a name,
+  according to its link policy.
+
+### Hand-off
+
+- **Retry:** an existing trip is returned only when it and its group are not deleted, the caller is still a member and
+  it is this estimate's trip. If the linked trip or its group was deleted, the link is cleared and a new trip is
+  created. A supplied trip id that exists but is not this estimate's trip is refused.
+- **Label:** a line is saved as `cost_database` when it cites a benchmark that is served today, not expired, not a
+  ceiling and for the estimate's destination (or, for the visa line, a verified and current visa row), and, for a
+  non-rupee amount, an accepted exchange rate no more than 30 days old; and its rupee unit price matches within one
+  paisa. A rupee figure needs no rate. Otherwise `user`.
+- **Provenance:** planned lines gain one server-written, read-only field (`provenance`) holding the source name, the
+  figure's status, the "as of" date, the original amount, the rate and its date. The Planner shows it under the line.
+  It is cleared the moment the line's price is changed. The user's own notes field is never touched.
+- **Whole numbers:** lines produced by the estimator use whole-number quantities, so the browser and the database can
+  never round differently.
+- Vehicles for per-group-per-day transport = `ceil(travellers / capacity)`, capacity taken from the row or 4 by
+  default, listed under Assumptions and editable.
+
+### Inputs and screens
+
+- Room sharing: own room (rooms = travellers), shared (rooms = `ceil(travellers / occupancy)`), family room (1,
+  confirmed by the user). A dorm bed is a level, not a sharing option.
+- Month-and-days input is a month **and year**, defaulting to its next occurrence. Holidays are then listed for the
+  whole month under their own sentence ("Public holidays in <month>: …; may be busier"), never "on these dates".
+- Because hotels and food usually have no benchmark at launch, step 2 offers optional own-figure fields for the
+  nightly rate and daily food, and an override can be applied to all three styles at once.
+- Three-style comparison: the reference set is the required categories plus every optional category present in the
+  chosen style. Another style shows a number only if it covers that set.
+- The engine has its own day-difference function with tests across month ends, a year end and a leap day.
+- Quantity assumptions live in one engine file only (not in the database): 2 public-transport rides per person per
+  day, 2 airport journeys per person, all travellers per activity, 4 people per vehicle. Each is shown and editable.
+- Saved estimates get a simple list screen in Phase 5. A reopened draft or saved estimate with an older data version is
+  recalculated with today's rates and says which lines changed; a line whose benchmark was retired or is under review
+  becomes "no benchmark".
+
+### Confidence
+
+- A cap clamps the line's score to the top of its band (Low 49, Medium 74) **before** the weighted average, so an
+  estimate can never rank above the best cap among its lines. An estimate whose lines are all unverified is Low.
+- "Insufficient data" applies when fewer than two lines are scored.
+- The source's `reliability` number is information for admins; the score uses the source type.
+- Ceiling rows are never scored.
+- Re-check targets: exchange rates 3 days; visa and entry levies 30; food 90; attraction tickets 90; upper references
+  90; local transport 180; accommodation 180; insurance, connectivity and other 180; source licence pages 183;
+  climate and holidays 365. The admin's stale list also shows any visa row from 14 days before its end date.
+
+### Exchange rates
+
+- The **first** rate stored for a currency is quarantined and released by an admin after a cross-check. No rate is
+  ever typed.
+- A rate more than 10 % from the last accepted one is quarantined; 30 % when the last accepted rate is over 7 days old.
+- `travel_rates_latest()` returns, per currency, the latest accepted rate dated today or earlier, plus the current
+  data version so the browser knows when to re-read a destination.
+- The scheduled job skips when a successful fetch for today's rate date is stored. Admin "Refresh now" uses a
+  5-second timeout, below the 8-second limit on calls made through the app.
+
+### Data files, verification and release
+
+- **Verification happens on production, by a person.** Files load as unverified. A re-load never downgrades an
+  unchanged row and never touches a row's verification. A changed file row replaces the live row as unverified.
+- Release runbook additions: the backup is reloaded and the migrations rehearsed in the in-memory test database
+  (never in staging); a second copy of the backup is stored off this computer before the production step; and a new
+  **step 8: the owner verifies the loaded rows on production against the official pages, visa rows first.** Until then
+  visa amounts show "Needs confirmation" and other figures show as unverified. The Premium-page row and any
+  announcement wait for this.
+- Rollback script order: set estimator lines back to `user`, restore the old check and function, unschedule both jobs.
+- Exports used to refresh the data files are plain (no spreadsheet guard, no byte-order mark) and are proven by a
+  test that exports, reloads and expects no change.
+
+### Contributions
+
+- Only submitting is gated by the switch and the consent version. A user can always delete their own.
+- The switch and the consent version are changed only by the database owner.
+- A contribution can become an observation only when at least five different users have approved contributions for
+  the same destination, category and style; that observation stores no user id. Deleting a contribution recomputes any
+  published community figure that used it, and retires it if fewer than five contributors remain.
+
+### Phases
+
+- Phase 1 done when: tests pass locally; applied to staging; smoke test passes; advisors show no errors or warnings
+  (the "row-level security enabled, no policy" notices on the function-only tables are expected and listed).
+- Phase 3 done when: the calculation, visa, and engine-level product and data-quality tests pass. Trip creation,
+  wording, offline and admin tests belong to phases 4 to 6.
+
+### Fixed in passing
+
+- The existing Planner's trip length was wrong for any trip crossing a month end (28 January to 3 February showed 4
+  days). Corrected in `src/lib/tripPlan.ts` with tests; it goes live with this feature's release.

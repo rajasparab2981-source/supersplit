@@ -219,7 +219,8 @@ export function peoplePlan(trip: PlanTrip, items: BudgetItem[], expenses: TripEx
 /** Number of days in the trip, or null without both dates. */
 export function tripLength(trip: PlanTrip): number | null {
   if (!trip.start_date || !trip.end_date || trip.end_date < trip.start_date) return null;
-  const ms = Date.UTC(...(trip.end_date.split('-').map(Number) as [number, number, number])) - Date.UTC(...(trip.start_date.split('-').map(Number) as [number, number, number]));
-  // Date.UTC months are 0-based on both sides, so the difference is unaffected.
-  return Math.round(ms / 86_400_000) + 1;
+  // Date.UTC months are 0-based. Passing the calendar month unchanged shifts both
+  // dates into the NEXT month, which miscounts whenever the trip crosses a month end.
+  const utc = (iso: string) => { const [y, m, d] = iso.split('-').map(Number) as [number, number, number]; return Date.UTC(y, m - 1, d); };
+  return Math.round((utc(trip.end_date) - utc(trip.start_date)) / 86_400_000) + 1;
 }

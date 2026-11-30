@@ -47,7 +47,8 @@ are all returned by Frankfurter v2.
 
 Rules that follow from the research:
 
-- One request a day, made server-side, stored with the rate, the source, the rate date and the fetch time.
+- Fetched server-side a few times a day at most; one stored set per rate date, with the rate, the source, the rate
+  date and the fetch time.
 - History is kept; a stored day is never rewritten.
 - Label shown to users: "Indicative reference rate as of <date>. Card, ATM and cash rates differ."
 - Never describe a rate as an RBI or FBIL reference rate.
@@ -127,7 +128,7 @@ If SplitPro ever draws a map of India, Indian mapping rules on boundaries apply;
 | **US State Department foreign per diem** | Public domain (cite the Department; state no affiliation) | **Maximum** lodging and meals-and-incidentals rates in US dollars, by country and post, some with seasons. Named rows exist for Goa, Mumbai, New Delhi, Bengaluru, Hyderabad, Trivandrum and all 15 international destinations. Ten Indian leisure towns only get the India "Other" row, set in 2018 | An **upper reference** only: "US government maximum allowance, <month> table, row effective <date>". Never typical, average or mid-range. Never in a total. The "Other" row is never attached to a town as if it were a local price. Row ages vary from 2005 to 2026, so the row's own date is always shown |
 | **HMRC overseas expense rates** (GOV.UK) | Open Government Licence v3 | Room, lunch, dinner, drinks and local travel per city in local currency, for 16 of the 30 destinations (four Indian metros, none of the leisure towns, no Phuket, Bali or Maldives) | **Rates date from April 2019** and the page shows no later update. Too old to show as a price (the Istanbul figures are unusable). Kept as a research cross-check only; not shown to users |
 | **World Bank ICP 2021** price level index, "Restaurants and hotels" | CC BY 4.0 | One index per country (World = 100): India 39, Thailand 42, Malaysia 30, Singapore 70, UAE 111, UK 131, Japan 148, France 158 | Background context between countries only. It is a 2021 national average for residents, not tourist pricing (the Maldives scores below the world average). Not used to produce any figure in the first release |
-| MoSPI consumer price index | Government Open Data Licence, India | Inflation index | To age the operator's own rupee research. Index only |
+| MoSPI consumer price index | Government Open Data Licence, India | Inflation index | Not used in the first release: research is re-read, not aged by an index |
 | Singapore, Hong Kong, Japan, UK and Malaysia open-data portals | Open licences with attribution (Singapore and Hong Kong add an indemnity clause) | Occasional official hotel aggregates | Sanity anchors only |
 | Wikidata entry fees | CC0 | Sparse attraction fees | Hints only |
 | Wikivoyage | CC BY-SA 4.0 | Budget guidance in prose | A lead for human research. Individual facts may be restated; prose is never copied |
@@ -209,7 +210,8 @@ Mumbai and Bengaluru metro charts, Bangkok BTS, Singapore MRT, Dubai RTA; Amber 
 What the second pass found about them:
 
 - **Official Indian metro pages lag real fares by months** (Delhi and Bengaluru both show older charts than the fares
-  reported in force). Metro figures are stored as a rounded range with low confidence until confirmed.
+  reported in force). A fare chart is stored with its low and high and an admin-chosen typical fare for a stated
+  distance band; it stays unverified, and therefore low confidence, until confirmed.
 - Singapore fares rise on 26 December 2026; cite the Public Transport Council page, not the LTA file.
 - The Burj Khalifa posts no price outside its booking engine: no stored figure, link only.
 - Reuse terms are unverified for most attraction and transit operators. The default is all rights reserved: facts
@@ -246,6 +248,11 @@ A "Data sources and licences" page, linked from Profile and from the estimate sc
 ## 10. Still unverified
 
 - ISO's own terms for its code lists (pages blocked); codes are taken from CLDR and GeoNames instead.
+- US State Department per diem: public-domain status is taken from the state.gov copyright page; the allowances site
+  carries no statement of its own. Footnoted rows (Bangkok, Dubai, Kuala Lumpur, London, Paris, Tokyo) are not entered
+  until the footnote has been read.
+- HMRC rates: the April 2019 effective date is inferred from the page's archive note. The table covers 16 cities in 15
+  of the 30 destinations, mostly in local currency with some room rates in US dollars or euros.
 - World Bank climate portal, UN Tourism, Expatistan and Budget Your Trip terms (pages blocked). All treated as closed.
 - Whether NASA POWER's unpublished rate limit affects a 30-request seeding run (a delay between requests is used).
 - Legal position on restating posted prices as facts was read from official summaries, not statute text. Singapore

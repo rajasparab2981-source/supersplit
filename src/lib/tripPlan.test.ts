@@ -19,6 +19,13 @@ describe('estimate', () => {
     expect(estimate(33333, 1.5, 1, 1)).toBe(50000);   // rounds to the paisa
     expect(tripLength(trip)).toBe(5);
     expect(tripLength({ id: 't', start_date: '2026-12-20' })).toBeNull();
+    // Trips that cross a month end, a year end and a leap day.
+    expect(tripLength({ id: 't', start_date: '2027-01-28', end_date: '2027-02-03' })).toBe(7);
+    expect(tripLength({ id: 't', start_date: '2027-02-25', end_date: '2027-03-03' })).toBe(7);
+    expect(tripLength({ id: 't', start_date: '2027-01-15', end_date: '2027-02-15' })).toBe(32);
+    expect(tripLength({ id: 't', start_date: '2026-12-28', end_date: '2027-01-03' })).toBe(7);
+    expect(tripLength({ id: 't', start_date: '2028-02-27', end_date: '2028-03-01' })).toBe(4);
+    expect(tripLength({ id: 't', start_date: '2027-05-10', end_date: '2027-05-10' })).toBe(1);
   });
   it('maps expense categories to budget sections', () => {
     expect(['travel', 'fuel', 'stay', 'groceries', 'fun', 'medical', 'other', 'c_custom'].map(sectionOfCategory))
