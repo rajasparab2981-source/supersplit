@@ -299,3 +299,236 @@ that document) for every row except `splitpro-research`, which is not an outside
   version and period; the page's last-update date; the table month and row date). The stored text is the fixed part.
 - Not in the registry yet: official visa, transit and attraction bodies (phase 2, each with its own link policy), and
   the fallback exchange-rate sources in document 02, which the first release does not use.
+
+## Monthly climate (`seasonal.csv`, NASA POWER)
+
+`seasonal.csv` (360 rows: 12 per destination, 30 destinations) is generated. Do not edit `mean_temp_c`,
+`rainfall_mm` or `climate_source_slug` by hand: change the script and run it again. It contains no price.
+
+| | |
+|---|---|
+| Source | NASA POWER climatology point API (no key), <https://power.larc.nasa.gov/api/temporal/climatology/point> |
+| API version returned | POWER Climatology API `v2.10.2` |
+| Climatology period returned | "25-year Meteorological and Solar Monthly & Annual Climatologies (January 2001 - December 2025)"; data source MERRA2 |
+| Run on (access date) | 2026-11-30 |
+| Request | `parameters=T2M,PRECTOTCORR&community=AG&format=JSON`, one request per destination, 3 seconds apart |
+| Script | `scripts/travel/build-climate.mjs` |
+| Required credit | **NASA Langley Research Center POWER Project**, shown with the version, period and access date above |
+
+### Columns
+
+- `month`: 1 to 12.
+- `mean_temp_c`: `T2M` (air temperature at 2 metres, monthly mean over the period), 1 decimal.
+- `rainfall_mm`: `PRECTOTCORR` (corrected precipitation, mm per day) multiplied by the days in the month (February
+  counted as 28.25), 1 decimal.
+- `T2M_MAX` and `T2M_MIN` are not requested and not stored: they are extremes over the period, not average highs
+  and lows.
+- `season_type` and `demand_level` are **empty on purpose**. They are the owner's editorial notes, filled by hand
+  later; the script writes them empty, so a re-run would blank anything typed into this file. Keep the editorial
+  values wherever the owner decides, and re-apply them after a regeneration.
+- `climate_source_slug`: `nasa-power` for every row.
+
+### Caveat: area averages on a coarse grid
+
+Every value is the average over a large grid cell (roughly half a degree, about 50 km), not a reading for the town.
+**Hill stations and small islands are smoothed.** The API reports the average elevation of the cell it used, which
+shows how far off a mountain town can be. Climate is shown as context only ("monsoon months") and is **never used
+to change a price**.
+
+Values that look implausible for the town itself. They are what the API returned and were **not** altered:
+
+| Destination | Cell elevation reported | What the file shows | Why it is off |
+|---|---|---|---|
+| manali | 3,935 m (the town is at about 2,050 m) | January -10.9 °C, July 9.6 °C | The cell is mostly high mountain. Far too cold for the town in every month, by something like 8 to 10 °C |
+| shimla | 898 m (the town is at about 2,200 m) | May 29.1 °C, June 30.3 °C, January 10.8 °C | The cell is mostly foothills and plains edge. Too warm for the town in every month, by something like 8 to 10 °C |
+| srinagar | 2,631 m (the city is at about 1,585 m) | January -2.3 °C, July 19.0 °C | The cell includes the mountains round the valley. Too cold by a few degrees |
+| kathmandu | 1,269 m (the city is at about 1,400 m) | | Close; no obvious problem |
+| maldives, andaman, phuket, singapore | near sea level | | Mostly-ocean cells: temperatures look right, rainfall is an ocean-and-land average |
+
+The town elevations and the "too cold / too warm" judgements in this table are the assistant's general knowledge,
+not a cited source. Before these three hill destinations are shown to users, a person should compare them with a
+station record (document 02 names Meteostat as the optional cross-check for mountain towns). Elsewhere the values
+read as expected: Goa has 583 mm in June and 625 mm in July against under 1 mm in January; Mumbai peaks at 834 mm
+in July; Dubai is dry all year; Bali, south of the equator, is wettest from December to February.
+
+### Coordinates used
+
+The city coordinates from `cities.csv` (GeoNames), sent as they are. The API echoes them rounded to 3 decimals
+with the cell's average elevation.
+
+| Destination | City | Latitude | Longitude | Cell elevation (m) |
+|---|---|---|---|---|
+| goa | Panjim | 15.49574 | 73.82624 | 76.19 |
+| mumbai | Mumbai | 19.07283 | 72.88261 | 97.15 |
+| delhi | Delhi | 28.65195 | 77.23149 | 206.37 |
+| jaipur | Jaipur | 26.91962 | 75.78781 | 405.74 |
+| udaipur | Udaipur | 24.58584 | 73.71346 | 556.23 |
+| manali | Manali | 32.2574 | 77.17481 | 3934.93 |
+| shimla | Shimla | 31.10442 | 77.16662 | 897.65 |
+| kerala | Kochi | 9.93988 | 76.26022 | 47.32 |
+| bengaluru | Bengaluru | 12.97194 | 77.59369 | 841.72 |
+| hyderabad | Hyderabad | 17.38405 | 78.45636 | 494.59 |
+| rishikesh | Rishikesh | 30.10778 | 78.29255 | 564.78 |
+| varanasi | Varanasi | 25.31668 | 83.01041 | 77.2 |
+| srinagar | Srinagar | 34.08565 | 74.80555 | 2630.66 |
+| pondicherry | Puducherry | 11.93381 | 79.82979 | 15.59 |
+| andaman | Port Blair | 11.66613 | 92.74635 | 5.87 |
+| bangkok | Bangkok | 13.75398 | 100.50144 | 4.48 |
+| phuket | Phuket | 7.89059 | 98.3981 | 10.57 |
+| bali | Denpasar | -8.65 | 115.21667 | 313.73 |
+| dubai | Dubai | 25.07725 | 55.30927 | 20.89 |
+| singapore | Singapore | 1.28967 | 103.85007 | 25.8 |
+| kuala-lumpur | Kuala Lumpur | 3.1412 | 101.68653 | 231.94 |
+| vietnam | Hanoi | 21.0245 | 105.84117 | 87.73 |
+| colombo | Colombo | 6.93548 | 79.84868 | 123.66 |
+| kathmandu | Kathmandu | 27.70169 | 85.3206 | 1269.39 |
+| london | London | 51.50853 | -0.12574 | 73.15 |
+| paris | Paris | 48.85341 | 2.3488 | 92.41 |
+| tokyo | Tokyo | 35.6895 | 139.69171 | 38.67 |
+| maldives | Male | 4.17521 | 73.50916 | 0.01 |
+| hong-kong | Hong Kong | 22.27832 | 114.17469 | 53.17 |
+| istanbul | Istanbul | 41.01384 | 28.94966 | 59.56 |
+
+For the six destinations that are a region, island group or country (Goa, Kerala, Andaman, Bali, Vietnam,
+Maldives) the climate is that of the gateway city's cell only. Vietnam in particular is Hanoi's climate, which is
+nothing like the south's.
+
+### How to regenerate
+
+```
+node scripts/travel/build-climate.mjs
+```
+
+Needs Node 22 or later and internet access; no packages. It takes about two minutes (30 requests, 3 seconds apart,
+15 second timeout, 2 retries). The file is written only if every destination was fetched and every check passes. A
+second run on the same day produced an identical file. Re-run yearly (document 02, section 8): the averaging period
+rolls forward, so the numbers change slightly. After a run, update the version, period, date and tables above from
+what the script prints.
+
+## Public holidays (`holidays.csv`, python-holidays)
+
+`holidays.csv` (501 rows) is generated. Do not edit it by hand and do not type in a date: change the script and
+run it again. It contains no price. **A holiday is only ever shown as "may be busier". It never changes a price.**
+
+| | |
+|---|---|
+| Library | python-holidays (`holidays` on PyPI), <https://github.com/vacanza/holidays> |
+| Pinned version | `0.109` (released 2026-11-17), wheel `holidays-0.109-py3-none-any.whl` |
+| Licence | MIT. The notice is in `THIRD_PARTY_NOTICES.md` at the repository root |
+| Generated on | 2026-11-30 |
+| Dates covered | 2026-12-01 to 2028-12-31 (December 2026, all of 2027, all of 2028) |
+| Run with | Pyodide 314.0.8 (Python 3.14.2 as WebAssembly) under Node; no Python is installed |
+| Script | `scripts/travel/build-holidays.mjs` |
+
+No hosted holiday service (Nager.Date or any other) is used.
+
+### What was asked of the library
+
+The same for all fifteen countries: `categories=("public",)`, no subdivision, `language="en_US"`, and the library's
+default `observed=True`. When several holidays fall on one day each gets its own row.
+
+| Country | Category used | Categories the library has but were NOT used | Subdivisions |
+|---|---|---|---|
+| IN India | public | government, optional, optional_women | 36 available, none used: the nationwide public set, no state holidays |
+| TH Thailand | public | armed_forces, bank, government, school, workday | none |
+| ID Indonesia | public | government | none |
+| AE United Arab Emirates | public | government, optional | none |
+| SG Singapore | public | | none |
+| MY Malaysia | public | | 16 available, none used: nationwide only |
+| VN Vietnam | public | | none |
+| LK Sri Lanka | public | bank, government, workday | none |
+| NP Nepal | public | workday | none |
+| GB United Kingdom | public | | 4 available, none used: **the UK-wide set, not the England set** |
+| FR France | public | school | 17 available, none used: metropolitan France |
+| JP Japan | public | bank | none |
+| MV Maldives | public | | none |
+| HK Hong Kong | public | optional | none |
+| TR Türkiye | public | half_day | none |
+
+### Rows per country
+
+| Country | December 2026 | 2027 | 2028 | Total | Tentative |
+|---|---|---|---|---|---|
+| IN | 1 | 19 | 19 | 39 | 8 |
+| TH | 8 | 30 | 29 | 67 | 0 |
+| ID | 1 | 18 | 17 | 36 | 11 |
+| AE | 2 | 12 | 12 | 26 | 18 |
+| SG | 1 | 12 | 12 | 25 | 6 |
+| MY | 1 | 15 | 14 | 30 | 9 |
+| VN | 0 | 15 | 16 | 31 | 0 |
+| LK | 2 | **0** | **0** | 2 | 0 |
+| NP | 2 | 35 | 35 | 72 | 4 |
+| GB | 3 | 8 | 7 | 18 | 0 |
+| FR | 1 | 11 | 11 | 23 | 0 |
+| JP | 0 | 17 | 16 | 33 | 0 |
+| MV | 0 | 18 | 18 | 36 | 26 |
+| HK | 2 | 15 | 18 | 35 | 0 |
+| TR | 0 | 14 | 14 | 28 | 0 |
+| **All** | 24 | 239 | 238 | **501** | 82 |
+
+### Columns
+
+- `name`: the library's `en_US` name, at most 120 characters.
+- `tentative`: `true` where the library marks the date as estimated. It does that by adding its "estimated" label
+  to the name ("Eid al-Fitr (estimated)"); the script reads the label from the library, sets `tentative` and
+  removes the marker ("Eid al-Fitr (observed, estimated)" becomes "Eid al-Fitr (observed)", tentative). Otherwise
+  `false`.
+- Substitute days are the library's own rows and keep its wording: "(observed)", "(in lieu)" for Thailand,
+  "Substitute Holiday" for Japan.
+- `source_slug`: `python-holidays` for every row.
+- No duplicate of (`country_code`, `holiday_date`, `name`).
+
+### Caveats (document 02, section 4)
+
+- **Tentative dates.** Holidays set by a moon sighting (Eid al-Fitr, Eid al-Adha, Islamic New Year, the Prophet's
+  Birthday, Ashura and others) are calculated in advance and can move by a day when the authority announces them.
+  Show a tentative date as approximate.
+- **`tentative = false` does not mean confirmed by a government.** It only means the library did not label the date
+  as estimated. In this run Türkiye's and Thailand's lunar holidays for 2027 and 2028, and Singapore's, Malaysia's
+  and Indonesia's Islamic holidays for 2027, carry no estimated label. Those are the library's own tables and were
+  not checked against an official list here.
+- **Sri Lanka has no rows for 2027 or 2028.** Version 0.109 of the library returns nothing for those years (its Sri
+  Lanka data appears to stop at 2026). The gap is left empty: no other source was substituted and nothing was typed
+  in. It is listed in `KNOWN_GAPS` in the script, which reports it on every run and fails if any other country-year
+  comes back empty. Until a newer version covers it, the app has no holiday information for Colombo after December
+  2026.
+- **Weaker coverage for Thailand, the Maldives and the coming year.** Thailand's cabinet adds special and bridge
+  holidays during the year, which no library can know in advance; the Maldives' set is almost entirely
+  moon-dependent (26 of its 36 rows are tentative); and for every country the further-out year (2028) is the least
+  reliable.
+- **United Kingdom: UK-wide set.** With no subdivision the library returns only the holidays shared by England,
+  Wales, Scotland and Northern Ireland. Easter Monday and the late-August bank holiday, which England has, are
+  therefore **not** in the file. Asking for the England set instead is a one-line change (`subdiv="ENG"`); it was
+  not done because the instruction was the UK-wide set where the library allows it.
+- **India: the library's nationwide "public" set**, which is wider than the three national holidays and is the
+  library's reading of the central list. **Checking it against the official DoPT holiday memorandum is mandatory
+  every year** (the list for the next year appears around July). That check has not been done for this file.
+- GOV.UK bank holidays and the Hong Kong and France official lists are the references for checking those countries
+  (document 02, section 4). Not done for this file.
+- **Regenerate and check every year** (document 02, section 8), with a newer pinned version of the library.
+- One oddity as generated: Thailand shows three names on 5 December and three "(in lieu)" rows on the following
+  Monday. They are one public holiday under three names, as the library lists it.
+
+### How to regenerate
+
+Pyodide is not a dependency of this repository and must not be added to its `package.json`. Use a throwaway folder
+outside the repository and run the script from inside that folder:
+
+```
+mkdir holidays-build
+cd holidays-build
+npm init -y
+npm install pyodide@314.0.8
+node <path to repository>/scripts/travel/build-holidays.mjs
+```
+
+Needs Node 22 or later and internet access. The script resolves `pyodide` from the folder it is run in (it refuses
+to use a copy inside the repository), Pyodide downloads micropip and python-dateutil from its CDN, and micropip
+downloads the pinned `holidays` wheel from PyPI. The file is written only if every check passes; a second run
+produced an identical file. To move to a newer library version change `HOLIDAYS_VERSION` in the script, run it,
+read the report, and update this section, `KNOWN_GAPS` and `THIRD_PARTY_NOTICES.md` (the copyright lines can
+change between versions).
+
+### Rows withheld
+
+Manali, Shimla and Srinagar have no climate rows in `seasonal.csv`. The NASA POWER grid cell for each sits at a very different height from the town, so the values were clearly wrong (Manali far too cold, Shimla far too warm). They are left out until a station-based source is checked; the app shows no climate note for them.

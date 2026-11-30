@@ -288,7 +288,7 @@ begin
       'public.admin_save_visa_info(null::jsonb)', 'public.admin_verify_visa_info(null::uuid)',
       'public.admin_save_seasonal(null::jsonb)', 'public.admin_import_rows(null::text, null::jsonb)',
       'public.admin_coverage()', 'public.admin_stale()', 'public.admin_release_rate(null::bigint, null::text)',
-      'public.admin_void_rate(null::bigint, null::text)', 'public.admin_review_contribution(null::uuid, null::text)']
+      'public.admin_void_rate(null::bigint, null::text)', 'public.admin_review_contribution(null::uuid, null::text)', 'public.admin_refresh_rates()']
     loop
       n := n + 1;
       begin
@@ -299,7 +299,7 @@ begin
       end;
     end loop;
     insert into smoke (check_name, ok, detail) values ('signed-out visitor refused by every travel function',
-      bad = '' and n = 28, case when bad = '' then n::text || ' functions, all refused' else bad end);
+      bad = '' and n = 29, case when bad = '' then n::text || ' functions, all refused' else bad end);
   end;
 end $$;
 

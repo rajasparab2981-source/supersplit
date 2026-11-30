@@ -148,11 +148,16 @@ describe('the real data files, loaded through the loader', () => {
     }
   });
 
-  it('phase 1 ships no prices: no benchmark, observation or visa rows, and no exchange rates', async () => {
-    for (const kind of ['benchmarks', 'observations', 'visa']) {
-      expect(rowsOf(kind).length, `${kind}.csv`).toBe(0);
-      expect(await count(db, TABLES[kind]!), TABLES[kind]).toBe(0);
-    }
+  it('every loaded figure is unverified, cites an official or allowance source, and no rate is loaded from a file', async () => {
+    for (const kind of ['benchmarks', 'visa']) expect(await count(db, TABLES[kind]!), TABLES[kind]).toBe(rowsOf(kind).length);
+    expect(await count(db, 'travel_cost_benchmarks', `verification_status not in ('unverified', 'needs_review')`)).toBe(0);
+    expect(await count(db, 'travel_visa_info', `verification_status <> 'unverified'`)).toBe(0);
+    // No hotel or meal PRICE exists: accommodation and food rows are official ceilings only.
+    expect(await count(db, 'travel_cost_benchmarks', `category in ('accommodation', 'food') and basis <> 'ceiling'`)).toBe(0);
+    const types = await db.admin<{ t: string }>(`select distinct s.source_type as t from travel_cost_benchmarks b
+      join travel_data_sources s on s.id = b.source_id`);
+    for (const r of types) expect(['official', 'allowance_table']).toContain(r.t);
+    expect(rowsOf('observations').length).toBe(0);
     expect(await count(db, 'exchange_rates')).toBe(0);
   });
 
@@ -201,11 +206,11 @@ describe('the real data files, loaded through the loader', () => {
     expect((await db.admin<{ v: number }>('select data_version::int as v from travel_meta'))[0]!.v).toBe(version);
   });
 
-  it('a signed-in user sees the 30 destinations, none with a figure yet', async () => {
+  it('a signed-in user sees the 30 destinations, and no hotel or food figure is ever more than a reference', async () => {
     const user = await db.createUser('Tara');
     const list = (await db.as<{ j: { slug: string; coverage: Record<string, string> }[] }>(user, 'select travel_destinations_list() as j'))[0]!.j;
     expect(list.map((d) => d.slug).sort()).toEqual(rowsOf('destinations').map((d) => d.slug!).sort());
-    for (const d of list) expect(new Set(Object.values(d.coverage)), d.slug).toEqual(new Set(['none']));
+    for (const d of list) for (const c of ['accommodation', 'food']) expect(['none', 'reference_only'], `${d.slug} ${c}`).toContain(d.coverage[c]);
   });
 });
 
@@ -302,7 +307,7 @@ describe('the generated SQL file and the staging smoke checks', () => {
     expect(await count(db, 'travel_countries')).toBe(before.countries);
     expect(await count(db, 'currencies')).toBe(before.currencies);
     expect(await count(db, 'private.app_admins')).toBe(0);
-    expect(await count(db, 'travel_cost_benchmarks')).toBe(0);
+    expect(await count(db, 'travel_cost_benchmarks')).toBe(rowsOf('benchmarks').length);
     expect(await count(db, 'exchange_rates')).toBe(0);
     expect(await count(db, 'travel_estimates')).toBe(0);
     expect(await count(db, 'trips')).toBe(0);
@@ -331,7 +336,7 @@ describe('the generated SQL file and the staging smoke checks', () => {
       `select p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'public' and (p.proname like 'admin\\_%' or p.proname like 'travel\\_%' or p.proname like '%\\_travel\\_%'
          or p.proname in ('am_i_app_admin', 'create_trip_from_estimate'))`);
-    expect(fns.length).toBe(28);
+    expect(fns.length).toBe(29);
     for (const f of fns) expect(smoke, f.name).toContain(`'public.${f.name}(`);
   });
 });

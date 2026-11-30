@@ -80,3 +80,46 @@ authorization of the copyright holder.
 
 SPDX-License-Identifier: Unicode-3.0
 ```
+
+## python-holidays
+
+- Source: <https://github.com/vacanza/holidays>, PyPI package `holidays`, version `0.109` (released 2026-11-17).
+- Licence: MIT (SPDX `MIT`).
+- What derives from it in this repository:
+  - `supabase/data/travel/holidays.csv`: public holiday dates and English names for fifteen countries, from
+    2026-12-01 to 2028-12-31, as the library computes them. The `tentative` column is derived from the library's
+    "estimated" label; `source_slug` is SplitPro's own.
+  - The rows this file loads into the database.
+  - `scripts/travel/build-holidays.mjs` runs the library (inside Pyodide, in a throwaway folder outside the
+    repository) and writes the CSV. It contains no code and no data from the library. The library itself is not
+    included in this repository or in the app. See `supabase/data/travel/README.md`.
+- The CSV is a modified selection of the library's output (filtered by country, category and date, and reshaped).
+
+The notice below is the `LICENSE` file shipped in the `holidays-0.109` wheel, reproduced in full. The
+`CONTRIBUTORS` file it refers to is in the same package and at the source address above.
+
+```text
+Copyright (c) Vacanza Team and individual contributors (see CONTRIBUTORS file)
+Copyright (c) dr-prodigy <dr.prodigy.github@gmail.com>, 2017-2023
+Copyright (c) ryanss <ryanssdev@icloud.com>, 2014-2017
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
