@@ -113,13 +113,13 @@ begin
         -- Tests only: see TEST HOOK at the top of this file.
         execute 'select s.status, s.content from private.travel_http_get_stub($1) s limit 1'
           into v_status, v_content using v_url;
-      elsif to_regproc('extensions.http_get') is null then
+      elsif to_regprocedure('extensions.http_get(character varying)') is null then
         v_error := 'The http extension is not installed, so rates cannot be fetched';
       else
         -- Transaction-local: the setting is gone when this transaction ends.
         perform set_config('http.timeout_msec', v_timeout::text, true);
         -- Dynamic, so this function can be created where the extension does not exist.
-        execute 'select r.status, r.content::text from extensions.http_get($1) r'
+        execute 'select r.status, r.content::text from extensions.http_get($1::character varying) r'
           into v_status, v_content using v_url;
       end if;
 

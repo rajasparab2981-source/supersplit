@@ -436,6 +436,31 @@ begin
   limit 1;
 
   if same_id is not null and same_id = pending.id then
+    -- The same figure that is being held. Check it again: the reason it was
+    -- held may be gone (for example, no exchange rate existed when it was
+    -- first loaded). If it is now clean it becomes the served figure.
+    flags := private.travel_check_row(jsonb_build_object(
+      'destination_id', v_dest, 'category', v_cat, 'subcategory', v_sub, 'unit_type', v_unit,
+      'travel_style', v_style, 'applies_to', v_applies, 'basis', v_basis,
+      'season_from', v_sf, 'season_to', v_st, 'currency_code', v_cur,
+      'amount_minor', case when v_basis = 'ceiling' then v_high else v_typ end,
+      'source_id', v_src, 'source_url', v_url));
+    if coalesce(array_length(flags, 1), 0) = 0 then
+      perform set_config('travel.import_batch', coalesce(p_batch::text, ''), true);
+      perform set_config('travel.actor', coalesce(p_actor::text, ''), true);
+      if live.id is not null then
+        update public.travel_cost_benchmarks set verification_status = 'retired', retired_at = now() where id = live.id;
+        n_retired := 1;
+      end if;
+      update public.travel_cost_benchmarks set verification_status = 'unverified', review_flags = '{}' where id = pending.id;
+      perform set_config('travel.import_batch', '', true);
+      perform set_config('travel.actor', '', true);
+      if coalesce(current_setting('travel.defer_version_bump', true), '') <> '1' then
+        perform private.travel_bump_version();
+      end if;
+      return jsonb_build_object('id', pending.id, 'action', 'replaced', 'status', 'unverified',
+                                'flags', '[]'::jsonb, 'retired', n_retired);
+    end if;
     return jsonb_build_object('id', pending.id, 'action', 'unchanged', 'status', pending.verification_status,
                               'flags', to_jsonb(pending.review_flags), 'retired', 0);
   end if;
