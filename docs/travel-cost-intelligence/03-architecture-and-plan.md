@@ -105,6 +105,7 @@ Migrations are written to Postgres 17 syntax (the hosted version), although the 
 | `travel_public_holidays` | `country_code`, `holiday_date`, `name`, `tentative` bool, `source_id`; PK (`country_code`, `holiday_date`, `name`) | The holiday indicator for the trip's actual dates |
 | `travel_visa_info` (Visa information) | `id` uuid, `destination_country` FK, `passport_country` char(2), `entry_mode` (visa_free / free_registration / e_visa / visa_on_arrival / visa_in_advance / unknown), `visa_type`, `fee_minor` nullable, `processing_fee_minor` nullable, `other_mandatory_fee_minor` nullable with a label, `fee_currency` (one currency for all three), `has_unquantified_extra` bool with a label, `stay_days`, `entries`, `validity_note`, `conditional` bool, `conditions_note`, `free_form_note`, `valid_from`, `valid_until`, `source_id` FK, `official_source_url`, `source_owner`, `link_policy`, `verification_status`, `verified_by`, `last_verified_at` | Keyed by **passport**. Date-aware: several rows per country, chosen by arrival date. **NULL fee means "not stated"; 0 means "stated as free"** |
 | `travel_freshness_targets` | `category` PK, `recheck_days` | One place for the re-check targets, read by both the engine and the admin's stale list |
+| `travel_style_defaults` | `travel_style`, `category`, `subcategory` | The default level each style starts from, taken from the brief's style definitions |
 | `travel_estimates` | `id` uuid, `user_id` FK (cascade), `destination_id`, `inputs` jsonb (fixed list of typed fields), `result` jsonb, `chosen_style`, `total_inr_minor`, `data_version`, `trip_id` nullable FK (set null) | A user sees only their own. Each jsonb is at most 64 KB; at most 30 per user; deleting removes the row |
 | `travel_contributions` | `id` uuid, `user_id` FK (cascade), `trip_id` FK, `destination_id`, `travel_month`, `travel_style`, `travellers`, `days`, `rooms`, `nights`, category amounts in INR minor, `consent_version`, `status`, `flags` | One per user per trip. Owner and admins only. Switched off at launch |
 | `travel_meta` | single row: `data_version`, `contributions_enabled` (default false), `consent_version` | `data_version` is bumped on every publish |
@@ -142,7 +143,9 @@ Allowed values:
   is shown beside the line as "official maximum allowance: up to X", and **never enters a total**.
 - One unit per (destination, category, subcategory). One live row per (destination, category, subcategory, style,
   unit, applies_to, season range).
-- Style `any` is allowed only for style-independent categories (entry levy, insurance, connectivity).
+- For accommodation, food and local transport the **level is the subcategory** (dorm bed, budget hotel, …); each
+  travel style starts from a default level (table `travel_style_defaults`) that the user can change. `travel_style` on
+  a row is an optional refinement and is usually `any`: a metro fare or an attraction ticket does not depend on style.
 - Admin entry and CSV import take ordinary decimal amounts ("3000.50"); the server converts using the currency's
   `minor_exponent`. Nobody types minor units.
 - Every new or replaced benchmark runs the same checks as an observation (4.5). A row that fails is saved as
@@ -181,7 +184,8 @@ Read, any signed-in user (each returns one JSON document, so the 1,000-row API c
 - `travel_destinations_list()`: active destinations with their coverage per category.
 - `travel_estimate_inputs(destination)`: benchmarks (served statuses only, no internal notes), sources (name, licence,
   attribution, link policy), seasons, holidays for 18 months, **all** current and upcoming visa rows for the
-  destination's country, freshness targets, quantity assumptions, data version. Cached in the browser for the session.
+  destination's country, freshness targets, style defaults, data version. Cached in the browser for the session.
+  (Quantity assumptions are not data: they live in one reviewed file in the engine.)
 - `travel_rates_latest()`: the latest accepted rate per currency with its date. **Not cached with the destination
   document**, so rates never freeze.
 - `am_i_app_admin()`.
