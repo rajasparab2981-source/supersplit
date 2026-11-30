@@ -31,6 +31,9 @@ insert into public.travel_cost_benchmarks (id, destination_id, source_id, catego
 values ('00000000-0000-4000-8000-0000000b0001', '00000000-0000-4000-8000-0000000d0001', '00000000-0000-4000-8000-0000000e0001',
         'activities', 'smoke_tower', 'Smoke Tower', 'per_activity', 10000, 'XTS');
 -- 0.5 XTS per rupee, so the 100.00 XTS figure above is 20000 paise.
+-- Inserted as 'accepted' by the database owner on purpose: the rates job
+-- (private.travel_apply_rates) would hold the FIRST rate of a currency for a
+-- cross-check, and this run has no admin step to release it.
 insert into public.exchange_rates (quote, rate, rate_date, source, status)
 values ('XTS', 0.5, (now() at time zone 'utc')::date, 'smoke_test', 'accepted');
 select set_config('smoke.rate', (select id::text from public.exchange_rates where quote = 'XTS' and source = 'smoke_test'), true);
@@ -121,7 +124,7 @@ begin
   -- Milestone 3: travel cost intelligence
   declare
     dest uuid := '00000000-0000-4000-8000-0000000d0001'; bm uuid := '00000000-0000-4000-8000-0000000b0001';
-    j jsonb; r jsonb; est_id uuid; tr2 uuid := gen_random_uuid(); forged uuid; total bigint; n int; labels text;
+    j jsonb; r jsonb; est_id uuid; tr2 uuid := gen_random_uuid(); forged uuid; total bigint; n int; labels text; prov text;
   begin
     insert into smoke (check_name, ok, detail) values ('a user listed as app admin is recognised', public.am_i_app_admin() is true, public.am_i_app_admin()::text);
     begin
@@ -141,7 +144,8 @@ begin
       jsonb_array_length(j -> 'benchmarks')::text || ' figure(s), data version ' || coalesce(j ->> 'data_version', '?'));
     j := public.travel_rates_latest();
     insert into smoke (check_name, ok, detail) values ('latest rates include the accepted fixture rate',
-      j -> 'rates' @> '[{"quote":"XTS","rate":0.5,"source":"smoke_test"}]'::jsonb, jsonb_array_length(j -> 'rates')::text || ' rate(s)');
+      j -> 'rates' @> '[{"quote":"XTS","rate":0.5,"source":"smoke_test"}]'::jsonb and (j ->> 'data_version') ~ '^[0-9]+$',
+      jsonb_array_length(j -> 'rates')::text || ' rate(s), data version ' || coalesce(j ->> 'data_version', '?'));
 
     est_id := public.save_travel_estimate(jsonb_build_object('destination_id', dest, 'name', 'Smoke estimate',
       'inputs', jsonb_build_object('adults', 4, 'days', 5), 'result', jsonb_build_object('lines', '[]'::jsonb), 'chosen_style', 'comfort'));
@@ -162,10 +166,17 @@ begin
     select string_agg(label || '=' || source, ', ' order by label) into labels from public.trip_budget_items where trip_id = tr2;
     insert into smoke (check_name, ok, detail) values ('server labels the lines: stored figure = cost_database, typed figure = user',
       labels = 'Meals (own figure)=user, Smoke Tower=cost_database', labels);
+    -- The server writes where the stored figure came from; the typed line has none, and notes stay empty.
+    select string_agg(coalesce(provenance, '-'), ' | ' order by label), count(*) filter (where notes is not null)
+      into prov, n from public.trip_budget_items where trip_id = tr2;
+    insert into smoke (check_name, ok, detail) values ('server writes the provenance of the stored figure only',
+      n = 0 and prov = '- | Smoke Test Authority; unverified; as of ' || to_char(current_date, 'Mon YYYY')
+                       || '; 100.00 XTS at 0.5 on ' || to_char((now() at time zone 'utc')::date, 'YYYY-MM-DD'), prov);
 
     forged := public.save_budget_item(jsonb_build_object('trip_id', tr2, 'section', 'misc', 'label', 'Forged',
       'unit_price_minor', 100, 'source', 'cost_database'));
-    select source into labels from public.trip_budget_items where id = forged;
+    select source || case when provenance is null then '' else ' (with a provenance!)' end into labels
+      from public.trip_budget_items where id = forged;
     insert into smoke (check_name, ok, detail) values ('forged cost_database label is stored as user', labels = 'user', labels);
 
     begin
@@ -271,7 +282,7 @@ begin
       'public.delete_travel_contribution(null::uuid)',
       'public.admin_list(null::text, null::jsonb, null::integer)', 'public.admin_export(null::text)',
       'public.admin_save_destination(null::jsonb)', 'public.admin_save_source(null::jsonb)',
-      'public.admin_save_benchmark(null::jsonb)', 'public.admin_verify_benchmark(null::uuid, null::text)',
+      'public.admin_save_benchmark(null::jsonb)', 'public.admin_verify_benchmark(null::uuid, null::text, null::text)',
       'public.admin_retire_benchmark(null::uuid, null::text)', 'public.admin_add_observation(null::jsonb)',
       'public.admin_review_observation(null::bigint, null::text, null::text)', 'public.admin_publish_benchmark(null::jsonb)',
       'public.admin_save_visa_info(null::jsonb)', 'public.admin_verify_visa_info(null::uuid)',

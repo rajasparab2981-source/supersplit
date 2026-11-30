@@ -28,8 +28,9 @@
 --   * nothing is written to a table except through the loader's own
 --     functions (private.travel_load, private.travel_put_benchmark), or by
 --     changing a status; a published number is never edited in place
---   * every change that users can see bumps the data version, so the app
---     re-reads its cached copy
+--   * every change to the cached destination data that users can see bumps
+--     the data version, so the app re-reads its copy. Exchange rates are the
+--     exception: they are read fresh, so releasing or voiding one bumps nothing
 --   * amounts go in and out as ordinary decimals ("3000.50"), never minor units
 --
 -- Nothing here holds a price, and no existing table or function is changed.
@@ -341,8 +342,11 @@ $$;
 -- p_kind is one of the ten data files: currencies, countries, cities, destinations, sources, benchmarks,
 -- observations, visa, seasonal, holidays. Every value is text in the data files' own format (an empty string
 -- means "no value", lists are joined with "|", amounts are decimals), so the result can be written as a CSV
--- and loaded again with admin_import_rows. What is left out on purpose: retired benchmarks and visa rows, and
--- rejected observations (a re-import must not bring them back).
+-- and loaded again (by the database owner with private.travel_load, or with admin_import_rows; an admin
+-- import refuses a CHANGED figure from SplitPro research or community data). No spreadsheet guard and no
+-- byte-order mark is added. What is left out on purpose: retired benchmarks and visa rows, rejected
+-- observations (a re-import must not bring them back), and a benchmark held for review while the figure it
+-- would replace is still live (the file has one row per key: the live one).
 create or replace function public.admin_export(p_kind text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -407,7 +411,7 @@ begin
     v_cols := array['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type', 'amount_low',
                     'amount_typical', 'amount_high', 'currency_code', 'occupancy', 'applies_to', 'season_from',
                     'season_to', 'geo_scope', 'basis', 'source_slug', 'source_url', 'valid_until', 'override_reason',
-                    'internal_notes'];
+                    'internal_notes', 'observed_on', 'source_edition', 'source_effective_date'];
     select jsonb_agg(jsonb_build_object(
              'destination_slug', d.slug, 'category', b.category, 'subcategory', b.subcategory, 'label', coalesce(b.label, ''),
              'travel_style', b.travel_style, 'unit_type', b.unit_type,
@@ -418,19 +422,30 @@ begin
              'season_from', coalesce(b.season_from, ''), 'season_to', coalesce(b.season_to, ''),
              'geo_scope', b.geo_scope, 'basis', b.basis, 'source_slug', s.slug, 'source_url', coalesce(b.source_url, ''),
              'valid_until', coalesce(b.valid_until::text, ''), 'override_reason', coalesce(b.override_reason, ''),
-             'internal_notes', coalesce(b.internal_notes, ''))
+             'internal_notes', coalesce(b.internal_notes, ''), 'observed_on', b.observed_on::text,
+             'source_edition', coalesce(b.source_edition, ''),
+             'source_effective_date', coalesce(b.source_effective_date::text, ''))
            order by d.slug, b.category, b.subcategory, b.travel_style, b.unit_type, b.applies_to, b.basis,
                     coalesce(b.season_from, ''), b.id)
     into v_rows
     from public.travel_cost_benchmarks b
     join public.travel_destinations d on d.id = b.destination_id
     join public.travel_data_sources s on s.id = b.source_id
-    where b.verification_status <> 'retired';
+    where b.verification_status in ('verified', 'unverified')
+       or (b.verification_status = 'needs_review' and not exists (
+             select 1 from public.travel_cost_benchmarks l
+             where l.destination_id = b.destination_id and l.category = b.category and l.subcategory = b.subcategory
+               and l.travel_style = b.travel_style and l.unit_type = b.unit_type and l.applies_to = b.applies_to
+               and l.basis = b.basis
+               and coalesce(l.season_from, '') = coalesce(b.season_from, '')
+               and coalesce(l.season_to, '') = coalesce(b.season_to, '')
+               and l.verification_status in ('verified', 'unverified')));
 
   elsif p_kind = 'observations' then
     v_cols := array['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type', 'basis',
                     'applies_to', 'occupancy', 'amount', 'amount_low', 'amount_high', 'currency_code', 'source_slug',
-                    'source_url', 'observed_on', 'season_from', 'season_to', 'notes'];
+                    'source_url', 'observed_on', 'season_from', 'season_to', 'notes', 'source_edition',
+                    'source_effective_date'];
     select jsonb_agg(jsonb_build_object(
              'destination_slug', d.slug, 'category', o.category, 'subcategory', o.subcategory, 'label', coalesce(o.label, ''),
              'travel_style', o.travel_style, 'unit_type', o.unit_type, 'basis', o.basis, 'applies_to', o.applies_to,
@@ -440,7 +455,9 @@ begin
              'amount_high', coalesce(private.travel_from_minor(o.original_high_minor, o.original_currency), ''),
              'currency_code', o.original_currency, 'source_slug', s.slug, 'source_url', coalesce(o.source_url, ''),
              'observed_on', o.observed_on::text, 'season_from', coalesce(o.season_from, ''),
-             'season_to', coalesce(o.season_to, ''), 'notes', coalesce(o.notes, ''))
+             'season_to', coalesce(o.season_to, ''), 'notes', coalesce(o.notes, ''),
+             'source_edition', coalesce(o.source_edition, ''),
+             'source_effective_date', coalesce(o.source_effective_date::text, ''))
            order by o.id)
     into v_rows
     from public.travel_price_observations o
@@ -453,7 +470,7 @@ begin
                     'other_mandatory_fee', 'other_mandatory_fee_label', 'fee_currency', 'has_unquantified_extra',
                     'unquantified_extra_label', 'stay_days', 'entries', 'validity_note', 'conditional', 'conditions_note',
                     'free_form_note', 'valid_from', 'valid_until', 'source_slug', 'official_source_url', 'source_owner',
-                    'link_policy', 'internal_notes'];
+                    'link_policy', 'internal_notes', 'is_default'];
     select jsonb_agg(jsonb_build_object(
              'destination_country', v.destination_country, 'passport_country', v.passport_country,
              'entry_mode', v.entry_mode, 'visa_type', coalesce(v.visa_type, ''),
@@ -469,7 +486,7 @@ begin
              'valid_from', coalesce(v.valid_from::text, ''), 'valid_until', coalesce(v.valid_until::text, ''),
              'source_slug', s.slug, 'official_source_url', coalesce(v.official_source_url, ''),
              'source_owner', coalesce(v.source_owner, ''), 'link_policy', coalesce(v.link_policy, ''),
-             'internal_notes', coalesce(v.internal_notes, ''))
+             'internal_notes', coalesce(v.internal_notes, ''), 'is_default', v.is_default::text)
            order by v.destination_country, v.passport_country, v.entry_mode, v.conditional, v.valid_from nulls first, v.id)
     into v_rows
     from public.travel_visa_info v
@@ -693,46 +710,44 @@ $$;
 
 -- ---------- Benchmarks (published figures) ----------
 -- admin_save_benchmark(p) enters a figure directly. Returns { id, action: inserted | replaced | unchanged,
---   status: unverified | needs_review, flags: [...] }.
+--   status: unverified | needs_review, flags: [...], retired }.
 -- p uses the benchmarks.csv keys, with decimal amounts:
 --   { destination_slug, category, subcategory, label?, travel_style?, unit_type, amount_low?, amount_typical?,
 --     amount_high?, currency_code, occupancy?, applies_to?, season_from?, season_to?, geo_scope?, basis?,
---     source_slug, source_url?, valid_until?, override_reason?, internal_notes? }
+--     source_slug, source_url?, valid_until?, override_reason?, internal_notes?,
+--     observed_on? (the date the page was read; today when not given), source_edition?, source_effective_date? }
 -- A changed figure never edits the old row: a new row is inserted and the old one retired. The quality checks
--- run every time; a figure they question is held as needs_review unless override_reason says why it is right.
+-- run every time; a figure they question is held as needs_review BESIDE the live figure, which users keep
+-- seeing, until it is verified with a reason (admin_verify_benchmark) or saved again with override_reason.
 -- A figure from SplitPro research or community data cannot be typed in: it is published from approved
--- readings (admin_publish_benchmark).
+-- readings (admin_publish_benchmark). The refusal comes from private.travel_put_benchmark.
 create or replace function public.admin_save_benchmark(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare
-  uid    uuid;
-  v_type text;
+declare uid uuid;
 begin
   perform private.require_app_admin();
   uid := auth.uid();
   if p is null or jsonb_typeof(p) <> 'object' then
     raise exception 'The figure must be a set of named values' using errcode = '22023';
   end if;
-  select s.source_type into v_type from public.travel_data_sources s
-  where s.slug = lower(btrim(coalesce(p ->> 'source_slug', '')));
-  if v_type in ('operator_research', 'community') then
-    raise exception 'A figure from SplitPro research or community data cannot be typed in; publish it from approved readings'
-      using errcode = '22023';
-  end if;
-  return private.travel_put_benchmark(p, uid, null);
+  return private.travel_put_benchmark(p, uid, null, 'direct');
 end;
 $$;
 
--- admin_verify_benchmark(p_id, p_page_checked): "I have checked this figure against its page."
+-- admin_verify_benchmark(p_id, p_page_checked, p_override_reason): "I have checked this figure against its page."
 -- Records who and when. p_page_checked, when given, is the https address of the page that was read; it is
--- stored as the figure's link. Refused for a retired figure, and for one held for review unless a reason
--- to accept it is already stored on the row.
-create or replace function public.admin_verify_benchmark(p_id uuid, p_page_checked text default null) returns void
+-- stored as verified_page_url (admin only) and never replaces the figure's own link.
+-- A figure held for review can only be verified with a reason (p_override_reason, at most 300 characters,
+-- or one already stored on the row). Accepting it this way is the moment the old live figure with the same
+-- key is retired. Refused for a retired figure.
+create or replace function public.admin_verify_benchmark(p_id uuid, p_page_checked text default null,
+                                                         p_override_reason text default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  uid   uuid;
-  v_url text;
-  b     public.travel_cost_benchmarks;
+  uid      uuid;
+  v_url    text;
+  v_reason text;
+  b        public.travel_cost_benchmarks;
 begin
   perform private.require_app_admin();
   uid := auth.uid();
@@ -740,17 +755,33 @@ begin
   if v_url is not null and (v_url !~ '^https://' or char_length(v_url) > 500) then
     raise exception 'The page checked must be an https:// address of at most 500 characters' using errcode = '22023';
   end if;
+  v_reason := nullif(btrim(coalesce(p_override_reason, '')), '');
+  if char_length(v_reason) > 300 then
+    raise exception 'The reason is too long (max 300 characters)' using errcode = '22023';
+  end if;
   select * into b from public.travel_cost_benchmarks t where t.id = p_id for update;
   if b.id is null then raise exception 'Figure not found' using errcode = 'P0002'; end if;
   if b.verification_status = 'retired' then
     raise exception 'A retired figure cannot be verified' using errcode = '22023';
   end if;
-  if b.verification_status = 'needs_review' and b.override_reason is null then
-    raise exception 'This figure is held for review; save it again with a reason before verifying it' using errcode = '22023';
+  if b.verification_status = 'needs_review' then
+    if coalesce(v_reason, b.override_reason) is null then
+      raise exception 'This figure is held for review; give the reason it is right to verify it' using errcode = '22023';
+    end if;
+    -- The held figure takes over: the one it replaces is retired now, not before.
+    update public.travel_cost_benchmarks l
+      set verification_status = 'retired', retired_at = now()
+    where l.destination_id = b.destination_id and l.category = b.category and l.subcategory = b.subcategory
+      and l.travel_style = b.travel_style and l.unit_type = b.unit_type and l.applies_to = b.applies_to
+      and l.basis = b.basis
+      and coalesce(l.season_from, '') = coalesce(b.season_from, '')
+      and coalesce(l.season_to, '') = coalesce(b.season_to, '')
+      and l.verification_status in ('verified', 'unverified');
   end if;
   update public.travel_cost_benchmarks t
     set verification_status = 'verified', verified_by = uid, last_verified_at = now(),
-        source_url = coalesce(v_url, t.source_url)
+        verified_page_url = coalesce(v_url, t.verified_page_url),
+        override_reason = coalesce(v_reason, t.override_reason)
   where t.id = p_id;
   perform private.travel_bump_version();
 end;
@@ -856,16 +887,20 @@ $$;
 -- p: { observation_ids: [1, 2, 3],      1 to 200 readings
 --      override_reason?,                why the figure is right although a quality check questions it
 --      source_slug?,                    needed only when the readings cite more than one source: the one to cite
---      source_url?, label?, geo_scope?, valid_until?, internal_notes? }
--- Returns { id, action, status, flags, observation_count, readings }.
+--      source_url?, label?, geo_scope?, valid_until?, internal_notes?, source_edition?, source_effective_date? }
+-- Returns { id, action, status, flags, retired, observation_count, readings }.
 --   * every reading must be approved, and all must describe the same thing: destination, category, subcategory,
 --     unit, travel style, applies-to, basis, currency and season range
 --   * low = the lowest reading, typical = the middle one (median), high = the highest; one reading gives the
 --     same number three times. An official maximum (basis ceiling) publishes its highest reading only
---   * research protocol: readings from SplitPro research need at least three; community data at least five
+--   * research protocol: readings from SplitPro research need at least three approved readings from three
+--     DIFFERENT pages (three distinct, non-empty source_url values). Community figures are refused outright
+--     for now. An official or any other source may publish from one reading
 --   * observation_count is counted here, never typed: the number of different (source, page) pairs
---   * the figure is written through the same door as every other (checks, replace-not-edit), arrives
---     unverified, and the readings are linked to it
+--   * observed_on is the newest reading's date; source_edition and source_effective_date are taken from the
+--     readings when they all agree (or from p)
+--   * the figure is written through the same door as every other (checks, replace-not-edit; a figure the
+--     checks question is held beside the live one), arrives unverified, and the readings are linked to it
 create or replace function public.admin_publish_benchmark(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -877,6 +912,12 @@ declare
   n_sources integer;
   n_urls    integer;
   n_occ     integer;
+  n_pages   integer;
+  n_ed      integer;
+  n_eff     integer;
+  v_ed      text;
+  v_eff     date;
+  v_obs     date;
   v_min     bigint;
   v_max     bigint;
   v_med     bigint;
@@ -918,8 +959,12 @@ begin
          min(t.original_amount_minor), max(t.original_amount_minor),
          round((percentile_cont(0.5) within group (order by t.original_amount_minor::double precision))::numeric)::bigint,
          count(distinct concat_ws(chr(31), t.source_id::text, coalesce(t.source_url, ''))),
-         min(t.source_url), min(t.label), min(t.occupancy)
-  into n, n_open, n_keys, n_sources, n_urls, n_occ, v_min, v_max, v_med, v_count, v_url, v_label, v_occ
+         min(t.source_url), min(t.label), min(t.occupancy),
+         count(distinct nullif(btrim(t.source_url), '')), max(t.observed_on),
+         count(distinct coalesce(t.source_edition, '')), min(t.source_edition),
+         count(distinct coalesce(t.source_effective_date, date '0001-01-01')), min(t.source_effective_date)
+  into n, n_open, n_keys, n_sources, n_urls, n_occ, v_min, v_max, v_med, v_count, v_url, v_label, v_occ,
+       n_pages, v_obs, n_ed, v_ed, n_eff, v_eff
   from public.travel_price_observations t
   where t.id = any (ids);
 
@@ -935,17 +980,18 @@ begin
   end if;
 
   -- Research protocol.
-  if n < 3 and exists (
-       select 1 from public.travel_price_observations t
-       join public.travel_data_sources s on s.id = t.source_id
-       where t.id = any (ids) and s.source_type = 'operator_research') then
-    raise exception 'A figure from SplitPro research needs at least three readings' using errcode = '22023';
-  end if;
-  if n < 5 and exists (
+  if exists (
        select 1 from public.travel_price_observations t
        join public.travel_data_sources s on s.id = t.source_id
        where t.id = any (ids) and s.source_type = 'community') then
-    raise exception 'A figure from community data needs at least five readings' using errcode = '22023';
+    raise exception 'community figures are not open yet' using errcode = '22023';
+  end if;
+  if (n < 3 or n_pages < 3) and exists (
+       select 1 from public.travel_price_observations t
+       join public.travel_data_sources s on s.id = t.source_id
+       where t.id = any (ids) and s.source_type = 'operator_research') then
+    raise exception 'A figure from SplitPro research needs at least three readings from three different pages (each with its own source_url)'
+      using errcode = '22023';
   end if;
 
   select * into o from public.travel_price_observations t where t.id = any (ids) order by t.id limit 1;
@@ -980,7 +1026,11 @@ begin
     'source_url', coalesce(nullif(btrim(p ->> 'source_url'), ''), case when n_urls = 1 then v_url end),
     'valid_until', nullif(btrim(p ->> 'valid_until'), ''),
     'override_reason', nullif(btrim(p ->> 'override_reason'), ''),
-    'internal_notes', nullif(btrim(p ->> 'internal_notes'), ''))), uid, null);
+    'internal_notes', nullif(btrim(p ->> 'internal_notes'), ''),
+    'observed_on', v_obs::text,
+    'source_edition', coalesce(nullif(btrim(p ->> 'source_edition'), ''), case when n_ed = 1 then v_ed end),
+    'source_effective_date', coalesce(nullif(btrim(p ->> 'source_effective_date'), ''),
+                                      case when n_eff = 1 then v_eff::text end))), uid, null, 'publish');
 
   v_bid := (res ->> 'id')::uuid;
   update public.travel_cost_benchmarks b set observation_count = v_count
@@ -1001,8 +1051,9 @@ $$;
 --   { destination_country, passport_country, entry_mode, visa_type?, fee?, processing_fee?, other_mandatory_fee?,
 --     other_mandatory_fee_label?, fee_currency?, has_unquantified_extra?, unquantified_extra_label?, stay_days?,
 --     entries?, validity_note?, conditional?, conditions_note?, free_form_note?, valid_from?, valid_until?,
---     source_slug, official_source_url?, source_owner?, link_policy?, internal_notes? }
--- The row is found by destination_country + passport_country + entry_mode + conditional + valid_from.
+--     source_slug, official_source_url?, source_owner?, link_policy?, internal_notes?, is_default? }
+-- The row is found by destination_country + passport_country + visa_type + conditional + valid_from
+-- (one live row per such key).
 -- An empty fee means "not stated"; 0 means "stated as free". A changed row goes back to unverified:
 -- it is no longer the row somebody checked.
 create or replace function public.admin_save_visa_info(p jsonb) returns uuid
@@ -1019,7 +1070,7 @@ begin
   from public.travel_visa_info t
   where t.destination_country = upper(btrim(p ->> 'destination_country'))
     and t.passport_country = upper(btrim(p ->> 'passport_country'))
-    and t.entry_mode = lower(btrim(p ->> 'entry_mode'))
+    and coalesce(t.visa_type, '') = coalesce(nullif(btrim(p ->> 'visa_type'), ''), '')
     and t.conditional = (lower(coalesce(nullif(btrim(p ->> 'conditional'), ''), 'false')) in ('true', 't', 'yes', 'y', '1'))
     and t.valid_from is not distinct from nullif(btrim(p ->> 'valid_from'), '')::date
   order by (t.verification_status <> 'retired') desc, t.created_at desc
@@ -1070,8 +1121,10 @@ $$;
 -- the person who ran it. p_kind: currencies | countries | cities | destinations | sources | benchmarks |
 -- observations | visa | seasonal | holidays. p_rows: a list of objects keyed by the file's header names, all
 -- values text. Returns the loader's report { ok, kind, processed, inserted, updated, unchanged, retired,
--- flagged, errors: [{ row, message }], batch }. All-or-nothing: if any row has a mistake nothing is stored
--- and ok is false. Imported figures always arrive unverified.
+-- flagged, errors: [{ row, message }], batch }. All-or-nothing: if any row has a structural mistake nothing
+-- is stored and ok is false. A row the quality checks question is imported held for review (the live figure
+-- stays); every other imported figure arrives unverified. A new or changed figure whose source is SplitPro
+-- research or community data is refused here: those are published from reviewed readings.
 create or replace function public.admin_import_rows(p_kind text, p_rows jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid;
@@ -1145,20 +1198,26 @@ end;
 $$;
 
 -- ---------- What needs re-checking ----------
--- admin_stale() returns { benchmarks: [...], visa: [...] }, most overdue first.
--- A row is stale when its last check (last_verified_at, or created_at when nobody has verified it yet) is
--- older than the re-check target in public.travel_freshness_targets: the row's category for a benchmark
--- ('ceiling' for an official maximum), 'visa' for a visa row. A visa row is also listed from 14 days before
--- its valid_until date (reason "ending_soon"), and after it. Retired rows are never listed.
+-- admin_stale() returns { benchmarks: [...], visa: [...], sources: [...] }, most overdue first.
+-- A row is stale when its last check is older than the re-check target in public.travel_freshness_targets.
+--   benchmark: the last check is last_verified_at for a verified figure and observed_on (the date the page
+--              was read) for every other; the target is the row's category, or 'ceiling' for an official
+--              maximum
+--   visa row:  last_verified_at, or created_at when nobody has verified it yet; target 'visa'. A visa row is
+--              also listed from 14 days before its valid_until date (reason "ending_soon"), and after it
+--   source:    licence_checked_at older than the 'source_licence' target (a source with no date is not listed)
+-- Retired rows are never listed.
 --   benchmarks: [{ id, destination_id, destination_slug, destination_name, category, subcategory, label, basis,
---                  verification_status, last_checked_at, recheck_days, days_overdue }]
+--                  verification_status, last_checked_at (a date), recheck_days, days_overdue }]
 --   visa:       [{ id, destination_country, passport_country, entry_mode, visa_type, verification_status,
 --                  last_checked_at, recheck_days, days_overdue, valid_until, days_until_end, reasons: [overdue, ending_soon] }]
+--   sources:    [{ id, slug, name, licence_checked_at, recheck_days, days_overdue }]
 create or replace function public.admin_stale() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
-  v_bench jsonb;
-  v_visa  jsonb;
+  v_bench   jsonb;
+  v_visa    jsonb;
+  v_sources jsonb;
 begin
   perform private.require_app_admin();
 
@@ -1166,14 +1225,17 @@ begin
   into v_bench
   from (
     select b.id, b.destination_id, d.slug as destination_slug, d.name as destination_name, b.category, b.subcategory,
-           b.label, b.basis, b.verification_status, coalesce(b.last_verified_at, b.created_at) as last_checked_at,
-           t.recheck_days,
-           (current_date - (coalesce(b.last_verified_at, b.created_at))::date) - t.recheck_days as days_overdue
+           b.label, b.basis, b.verification_status, c.checked_on as last_checked_at,
+           t.recheck_days, (current_date - c.checked_on) - t.recheck_days as days_overdue
     from public.travel_cost_benchmarks b
     join public.travel_destinations d on d.id = b.destination_id
     join public.travel_freshness_targets t on t.category = case when b.basis = 'ceiling' then 'ceiling' else b.category end
+    cross join lateral (
+      select case when b.verification_status = 'verified' and b.last_verified_at is not null
+                  then b.last_verified_at::date else b.observed_on end as checked_on
+    ) c
     where b.verification_status <> 'retired'
-      and coalesce(b.last_verified_at, b.created_at) < now() - make_interval(days => t.recheck_days)
+      and current_date - c.checked_on > t.recheck_days
   ) x;
 
   select coalesce(jsonb_agg(to_jsonb(y) order by y.days_until_end nulls last, y.days_overdue desc, y.destination_country, y.id), '[]'::jsonb)
@@ -1193,13 +1255,27 @@ begin
            or (v.valid_until is not null and v.valid_until <= current_date + 14))
   ) y;
 
-  return jsonb_build_object('benchmarks', v_bench, 'visa', v_visa);
+  select coalesce(jsonb_agg(to_jsonb(z) order by z.days_overdue desc, z.slug), '[]'::jsonb)
+  into v_sources
+  from (
+    select s.id, s.slug, s.name, s.licence_checked_at, t.recheck_days,
+           (current_date - s.licence_checked_at) - t.recheck_days as days_overdue
+    from public.travel_data_sources s
+    join public.travel_freshness_targets t on t.category = 'source_licence'
+    where s.licence_checked_at is not null
+      and current_date - s.licence_checked_at > t.recheck_days
+  ) z;
+
+  return jsonb_build_object('benchmarks', v_bench, 'visa', v_visa, 'sources', v_sources);
 end;
 $$;
 
 -- ---------- Exchange rates ----------
 -- A stored rate is never rewritten; only its status changes, with a note saying why (required, max 300).
--- admin_release_rate(p_id, p_note): a rate that was held back (quarantined) becomes accepted.
+-- No rate is ever typed. Neither function changes the data version: rates are read fresh by the browser
+-- (travel_rates_latest), not cached with the destination document.
+-- admin_release_rate(p_id, p_note): a rate that was held back (quarantined) becomes accepted. This is how
+-- the FIRST rate of a currency, which is always held for a cross-check, becomes the baseline.
 create or replace function public.admin_release_rate(p_id bigint, p_note text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -1214,7 +1290,6 @@ begin
     raise exception 'Only a rate that is held back can be released' using errcode = '22023';
   end if;
   update public.exchange_rates x set status = 'accepted', status_note = v_note where x.id = p_id;
-  perform private.travel_bump_version();
 end;
 $$;
 
@@ -1233,9 +1308,6 @@ begin
     raise exception 'This rate is already voided' using errcode = '22023';
   end if;
   update public.exchange_rates x set status = 'voided', status_note = v_note where x.id = p_id;
-  if v_status = 'accepted' then
-    perform private.travel_bump_version();
-  end if;
 end;
 $$;
 
@@ -1275,8 +1347,8 @@ revoke all on function public.admin_save_source(jsonb) from public, anon;
 grant execute on function public.admin_save_source(jsonb) to authenticated;
 revoke all on function public.admin_save_benchmark(jsonb) from public, anon;
 grant execute on function public.admin_save_benchmark(jsonb) to authenticated;
-revoke all on function public.admin_verify_benchmark(uuid, text) from public, anon;
-grant execute on function public.admin_verify_benchmark(uuid, text) to authenticated;
+revoke all on function public.admin_verify_benchmark(uuid, text, text) from public, anon;
+grant execute on function public.admin_verify_benchmark(uuid, text, text) to authenticated;
 revoke all on function public.admin_retire_benchmark(uuid, text) from public, anon;
 grant execute on function public.admin_retire_benchmark(uuid, text) to authenticated;
 revoke all on function public.admin_add_observation(jsonb) from public, anon;

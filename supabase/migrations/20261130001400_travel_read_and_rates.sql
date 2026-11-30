@@ -11,16 +11,21 @@
 --
 -- Each returns ONE JSON document, so the 1,000-row API cap never cuts a list
 -- short. They hand out only what may be shown: figures that are published
--- (verified or unverified), never internal notes, never a link the source's
--- link policy forbids, and never a visa fee that is unverified or was last
--- checked more than 60 days ago (the row is still listed, with the official
--- link, but the number is hidden).
+-- (verified or unverified), never a row held for review, never internal
+-- notes, never a link the source's link policy forbids, and never a visa fee
+-- that is unverified or was last checked more than 60 days ago (the row is
+-- still listed, with the official link, but the number is hidden).
 --
 -- It also adds private.travel_apply_rates(), the ONLY code that writes
 -- exchange rates. It checks a whole payload before storing anything, sets
--- aside a rate that looks wrong ("quarantined") instead of serving it, never
--- rewrites a stored number, and always leaves a line in the refresh log.
--- No API role can call it; a later scheduled job and an admin button will.
+-- aside ("quarantines") the first rate ever seen for a currency and any rate
+-- that looks wrong instead of serving it, never rewrites a stored number,
+-- and always leaves a line in the refresh log. No API role can call it; a
+-- later scheduled job and an admin button will.
+--
+-- Rates are read fresh by the browser and are not part of the cached
+-- destination document, so nothing that happens to a rate (stored, released,
+-- voided) changes travel_meta.data_version.
 --
 -- Nothing here changes an existing table or function.
 -- ============================================================
@@ -49,7 +54,8 @@ $$;
 --   "unverified"      typical figures exist, none verified
 --   "reference_only"  only official-maximum (ceiling) rows exist
 --   "none"            nothing that may be served (includes rows under review or expired)
--- coverage.visa is "has_rows" or "none" for the destination's country.
+-- coverage.visa is "has_rows" or "none" for the destination's country (rows
+-- that are served: verified or unverified, and not past valid_until).
 create or replace function public.travel_destinations_list() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare v_out jsonb;
@@ -83,7 +89,7 @@ begin
         ) || jsonb_build_object('visa',
           case when exists (
             select 1 from public.travel_visa_info v
-            where v.destination_country = co.code and v.verification_status <> 'retired'
+            where v.destination_country = co.code and v.verification_status in ('verified', 'unverified')
               and (v.valid_until is null or v.valid_until >= current_date))
           then 'has_rows' else 'none' end)
       ) as doc
@@ -118,10 +124,14 @@ $$;
 --                    geo_scope, basis,                                   basis "ceiling" never enters a total
 --                    source_id, link,                                    link is null when the policy forbids one
 --                    verification_status,                                "verified" or "unverified" only
---                    last_verified_at, valid_until, observation_count, created_at }],
+--                    last_verified_at, valid_until, observation_count, created_at,
+--                    observed_on,                                        the date the page was read ("as of")
+--                    source_edition, source_effective_date }],           for dated tables (official maximums)
 --                                                       only rows not past valid_until; amounts are integer
---                                                       minor units of currency_code
---   "under_review": [{ category, subcategory }],        rows being reviewed: "no benchmark", no amounts
+--                                                       minor units of currency_code. While a replacement
+--                                                       is held for review the old row is still served here
+--   "under_review": [{ category, subcategory }],        figures held for review that have NO served row
+--                                                       with the same key: "no benchmark", no amounts
 --   "sources": [{ id, name, source_type, licence, attribution_text, link_policy,
 --                 url }],                               every source cited by a source_id / climate_source_id
 --                                                       in this document; url is null under name_only
@@ -135,8 +145,10 @@ $$;
 --              other_mandatory_fee_label, fee_currency,
 --              has_unquantified_extra, unquantified_extra_label, stay_days, entries, validity_note,
 --              conditional, conditions_note, free_form_note, valid_from, valid_until,
+--              is_default,                              the tourist default among rows valid on one date
 --              source_id, source_owner, link, verification_status, last_verified_at,
---              needs_confirmation }],                   every passport; rows that are not retired and not past
+--              needs_confirmation }],                   every passport; rows that are verified or unverified
+--                                                       (never a row held for review) and not past
 --                                                       valid_until. needs_confirmation is true when the row
 --                                                       is not "verified" or was last verified more than 60
 --                                                       days ago. The browser caches this document, so the
@@ -146,7 +158,7 @@ $$;
 --   "style_defaults": { "<style>": { "<category>": "<subcategory>", ... }, ... }
 -- }
 -- Dates are "YYYY-MM-DD", timestamps ISO 8601. Never present anywhere:
--- internal_notes, override_reason, created_by, verified_by.
+-- internal_notes, override_reason, review_flags, verified_page_url, created_by, verified_by.
 -- Errors: 42501 not signed in; P0002 destination missing or inactive.
 create or replace function public.travel_estimate_inputs(p_destination uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -185,7 +197,9 @@ begin
       'source_id', b.source_id,
       'link', private.travel_link_for(s.link_policy, b.source_url, s.url),
       'verification_status', b.verification_status, 'last_verified_at', b.last_verified_at,
-      'valid_until', b.valid_until, 'observation_count', b.observation_count, 'created_at', b.created_at)
+      'valid_until', b.valid_until, 'observation_count', b.observation_count, 'created_at', b.created_at,
+      'observed_on', b.observed_on, 'source_edition', b.source_edition,
+      'source_effective_date', b.source_effective_date)
     order by b.category, b.subcategory, b.travel_style, b.applies_to, b.basis,
              coalesce(b.season_from, ''), b.id), '[]'::jsonb)
   into v_benchmarks
@@ -200,7 +214,17 @@ begin
   into v_review
   from (select distinct b.category, b.subcategory
         from public.travel_cost_benchmarks b
-        where b.destination_id = v_dest.id and b.verification_status = 'needs_review') r;
+        where b.destination_id = v_dest.id and b.verification_status = 'needs_review'
+          -- A held replacement whose old row is still served is not "no benchmark".
+          and not exists (
+            select 1 from public.travel_cost_benchmarks l
+            where l.destination_id = b.destination_id and l.category = b.category and l.subcategory = b.subcategory
+              and l.travel_style = b.travel_style and l.unit_type = b.unit_type and l.applies_to = b.applies_to
+              and l.basis = b.basis
+              and coalesce(l.season_from, '') = coalesce(b.season_from, '')
+              and coalesce(l.season_to, '') = coalesce(b.season_to, '')
+              and l.verification_status in ('verified', 'unverified')
+              and (l.valid_until is null or l.valid_until >= current_date))) r;
 
   select coalesce(jsonb_agg(jsonb_build_object(
       'month', sd.month, 'season_type', sd.season_type, 'demand_level', sd.demand_level,
@@ -220,9 +244,10 @@ begin
     and h.holiday_date >= current_date
     and h.holiday_date <= (current_date + interval '18 months')::date;
 
-  -- Visa rows for every passport. The fee is hidden unless the row is verified
-  -- and was checked within the last 60 days. A row's own link policy can only
-  -- tighten its source's policy, never loosen it.
+  -- Visa rows for every passport: verified and unverified ones only (a row
+  -- held for review is not served, like a benchmark). The fee is hidden unless
+  -- the row is verified and was checked within the last 60 days. A row's own
+  -- link policy can only tighten its source's policy, never loosen it.
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', v.id, 'passport_country', v.passport_country, 'entry_mode', v.entry_mode, 'visa_type', v.visa_type,
       'fee_minor', case when f.needs_confirmation then null else v.fee_minor end,
@@ -232,7 +257,7 @@ begin
       'has_unquantified_extra', v.has_unquantified_extra, 'unquantified_extra_label', v.unquantified_extra_label,
       'stay_days', v.stay_days, 'entries', v.entries, 'validity_note', v.validity_note,
       'conditional', v.conditional, 'conditions_note', v.conditions_note, 'free_form_note', v.free_form_note,
-      'valid_from', v.valid_from, 'valid_until', v.valid_until,
+      'valid_from', v.valid_from, 'valid_until', v.valid_until, 'is_default', v.is_default,
       'source_id', v.source_id, 'source_owner', v.source_owner,
       'link', private.travel_link_for(
                 case
@@ -253,7 +278,7 @@ begin
             or v.last_verified_at < now() - interval '60 days') as needs_confirmation
   ) f
   where v.destination_country = v_country.code
-    and v.verification_status <> 'retired'
+    and v.verification_status in ('verified', 'unverified')
     and (v.valid_until is null or v.valid_until >= current_date);
 
   -- Sources: exactly those cited by something above.
@@ -317,28 +342,33 @@ end;
 $$;
 
 -- ---------- Latest exchange rates ----------
--- { "as_of": <now>, "rates": [{ quote, rate, rate_date, source }] }
--- One entry per currency: the newest ACCEPTED row dated no later than tomorrow
--- (UTC). rate = units of `quote` for 1 INR. Quarantined and voided rows are
--- never served. Deliberately separate from the destination document, so the
--- browser can cache that one without freezing rates.
+-- { "as_of": <now>, "data_version": 7, "rates": [{ id, quote, rate, rate_date, source }] }
+-- One entry per currency: the newest ACCEPTED row dated today (UTC) or
+-- earlier; a rate dated tomorrow is not served until tomorrow. rate = units of
+-- `quote` for 1 INR. Quarantined and voided rows are never served.
+-- Deliberately separate from the destination document, so the browser can
+-- cache that one without freezing rates; data_version is the current
+-- travel_meta.data_version, so the browser knows when to re-read a
+-- destination. Rates themselves never change data_version.
+-- `id` is the row to cite as rate_id when a line is handed to a trip.
 create or replace function public.travel_rates_latest() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare v_rates jsonb; v_today date := (now() at time zone 'utc')::date;
+declare v_rates jsonb; v_version integer; v_today date := (now() at time zone 'utc')::date;
 begin
   perform private.require_user();
 
   select coalesce(jsonb_agg(jsonb_build_object(
-      'quote', l.quote, 'rate', l.rate, 'rate_date', l.rate_date, 'source', l.source) order by l.quote), '[]'::jsonb)
+      'id', l.id, 'quote', l.quote, 'rate', l.rate, 'rate_date', l.rate_date, 'source', l.source) order by l.quote), '[]'::jsonb)
   into v_rates
   from (
-    select distinct on (r.quote) r.quote, r.rate, r.rate_date, r.source
+    select distinct on (r.quote) r.id, r.quote, r.rate, r.rate_date, r.source
     from public.exchange_rates r
-    where r.base = 'INR' and r.status = 'accepted' and r.rate_date <= v_today + 1
+    where r.base = 'INR' and r.status = 'accepted' and r.rate_date <= v_today
     order by r.quote, r.rate_date desc, r.retrieved_at desc, r.id desc
   ) l;
+  select m.data_version into v_version from public.travel_meta m;
 
-  return jsonb_build_object('as_of', now(), 'rates', v_rates);
+  return jsonb_build_object('as_of', now(), 'data_version', v_version, 'rates', v_rates);
 end;
 $$;
 
@@ -354,11 +384,15 @@ $$;
 --   ignored          quote is INR or not in public.currencies
 --   rejected         rate not above zero or out of range; date later than tomorrow (UTC) or older than 7 days
 --   skipped_existing a row for (INR, quote, date, source) is already stored: it is never rewritten
---   quarantined      more than 10 % from the latest accepted rate for that quote
---                    (25 % when that rate is more than 7 days older); stored, not served, with a note
---   accepted         everything else, including the first rate ever seen for a currency
+--   quarantined      stored, not served, with a note, until an admin releases it:
+--                    * the FIRST rate for a currency (no accepted rate is stored for it yet): it needs
+--                      a cross-check by a person, and once released it is the baseline for the next ones
+--                    * a rate more than 10 % from the latest accepted rate for that quote (30 % when
+--                      that accepted rate is more than 7 days older than this rate's date)
+--   accepted         everything else
 -- Always writes one travel_refresh_logs row (job 'rates:<source>'). Never
 -- raises for a bad payload: a scheduled job must record a failure, not crash.
+-- Never changes travel_meta.data_version: rates are read fresh, not cached.
 -- Returns { ok, accepted, quarantined, ignored, rejected, skipped_existing } and, when ok is false, error.
 create or replace function private.travel_apply_rates(p_payload jsonb, p_source text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -460,8 +494,12 @@ begin
         limit 1;
 
         v_status := 'accepted'; v_note := null;
-        if v_prev_rate is not null then
-          v_limit := case when abs(v_date - v_prev_date) > 7 then 0.25 else 0.10 end;
+        if v_prev_rate is null then
+          -- Nothing to compare with: a person cross-checks the first rate.
+          v_status := 'quarantined';
+          v_note := 'first rate for this currency: needs a cross-check';
+        else
+          v_limit := case when v_date - v_prev_date > 7 then 0.30 else 0.10 end;
           v_away := abs(v_rate - v_prev_rate) / v_prev_rate;
           if v_away > v_limit then
             v_status := 'quarantined';

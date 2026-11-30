@@ -43,7 +43,8 @@ export interface BudgetItem {
   unit_price_minor: number; quantity: number; people: number; days: number; estimated_minor: number;
   notes: string | null; booking_status: 'none' | 'to_book' | 'booked'; paid: boolean;
   split_members: string[] | null; shares: Record<string, number> | null;
-  source: 'user' | 'personal_history' | 'group_history'; status: 'accepted' | 'suggested';
+  source: 'user' | 'personal_history' | 'group_history' | 'cost_database'; status: 'accepted' | 'suggested';
+  provenance?: string | null;
 }
 export interface PlanTrip {
   id: string; start_date?: string | null; end_date?: string | null; adults?: number | null; children?: number | null;

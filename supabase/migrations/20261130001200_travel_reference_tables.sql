@@ -9,7 +9,8 @@
 --
 -- Access is deliberately stricter than the rest of the app: NO API role can
 -- read or write the reference tables directly. Signed-in users read through
--- two functions (part 2), app admins through admin functions, and everything
+-- three functions (travel_destinations_list, travel_estimate_inputs and
+-- travel_rates_latest), app admins through admin functions, and everything
 -- else is refused. See docs/travel-cost-intelligence/03-architecture-and-plan.md.
 --
 -- Amounts are integer minor units of the row's own currency (see
@@ -159,6 +160,8 @@ create trigger travel_data_sources_touch before update on public.travel_data_sou
 -- A published figure is never edited in place: a change inserts a new row and
 -- retires the old one (only status fields are updated). Every insert and
 -- update is copied to travel_benchmark_history.
+-- A new figure the quality checks question is held as 'needs_review' BESIDE
+-- the live row, which stays served until an admin accepts the replacement.
 create table public.travel_cost_benchmarks (
   id                   uuid primary key default gen_random_uuid(),
   destination_id       uuid not null references public.travel_destinations (id),
@@ -176,7 +179,8 @@ create table public.travel_cost_benchmarks (
   amount_typical_minor bigint check (amount_typical_minor is null or amount_typical_minor between 0 and 100000000000),
   amount_high_minor    bigint check (amount_high_minor is null or amount_high_minor between 0 and 100000000000),
   currency_code        char(3) not null references public.currencies (code),
-  occupancy            smallint check (occupancy is null or occupancy between 1 and 20),   -- people one unit sleeps
+  -- People one unit sleeps (accommodation) or one vehicle carries (local transport).
+  occupancy            smallint check (occupancy is null or occupancy between 1 and 20),
   applies_to           text not null default 'any' check (applies_to in ('any', 'adult', 'child')),
   -- The source's own date range, as month-day. Both null = all year.
   season_from          text check (season_from is null or season_from ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
@@ -187,6 +191,15 @@ create table public.travel_cost_benchmarks (
   basis                text not null default 'observed' check (basis in ('observed', 'from_price', 'ceiling')),
   source_id            uuid not null references public.travel_data_sources (id),
   source_url           text check (source_url is null or (source_url ~ '^https://' and char_length(source_url) <= 500)),
+  -- The date the source page was read. Used for freshness and for the "as of" label.
+  observed_on          date not null default current_date,
+  -- For a figure taken from a dated table: the table's edition ("November 2026")
+  -- and the row's own effective date.
+  source_edition       text check (source_edition is null or char_length(source_edition) <= 80),
+  source_effective_date date,
+  -- The page an admin read when verifying the figure. Admin only; never served.
+  verified_page_url    text check (verified_page_url is null
+                         or (verified_page_url ~ '^https://' and char_length(verified_page_url) <= 500)),
   verification_status  text not null default 'unverified'
                          check (verification_status in ('unverified', 'verified', 'needs_review', 'retired')),
   verified_by          uuid references auth.users (id) on delete set null,
@@ -208,13 +221,26 @@ create table public.travel_cost_benchmarks (
     and (amount_typical_minor is null or amount_high_minor is null or amount_typical_minor <= amount_high_minor)
     and (amount_low_minor is null or amount_high_minor is null or amount_low_minor <= amount_high_minor)),
   constraint travel_cost_benchmarks_season_pair check ((season_from is null) = (season_to is null)),
-  constraint travel_cost_benchmarks_occupancy_only_stay check (occupancy is null or category = 'accommodation'),
+  constraint travel_cost_benchmarks_occupancy_scope check (
+    occupancy is null or category in ('accommodation', 'local_transport')),
   constraint travel_cost_benchmarks_retired_pair check ((verification_status = 'retired') = (retired_at is not null)),
   -- Fixed level lists where the level is the subcategory.
   constraint travel_cost_benchmarks_subcategory_lists check (
-    (category <> 'accommodation' or subcategory in ('hostel_dorm_bed', 'budget_hotel', 'standard_hotel', 'premium_hotel', 'luxury_hotel'))
-    and (category <> 'food' or subcategory in ('street_food', 'local_restaurants', 'mid_range', 'premium_dining'))
-    and (category <> 'local_transport' or subcategory in ('public_transport', 'metro', 'bus', 'taxi', 'ride_hailing', 'rental_vehicle'))),
+    (category <> 'accommodation' or subcategory in ('hostel_dorm_bed', 'budget_hotel', 'standard_hotel', 'premium_hotel', 'luxury_hotel', 'upper_reference'))
+    and (category <> 'food' or subcategory in ('street_food', 'local_restaurants', 'mid_range', 'premium_dining', 'upper_reference'))
+    and (category <> 'local_transport' or subcategory in ('public_transport', 'metro', 'bus', 'taxi', 'ride_hailing', 'rental_vehicle', 'airport_transfer'))),
+  -- An official maximum (ceiling) describes exactly the place its table names,
+  -- in every style: style 'any', geo_scope 'exact', and for accommodation and
+  -- food the subcategory 'upper_reference', which nothing else may use. A
+  -- country-wide "Other" row can therefore never be attached to a town.
+  constraint travel_cost_benchmarks_ceiling_shape check (
+    (basis <> 'ceiling'
+     or (travel_style = 'any' and geo_scope = 'exact'
+         and (category not in ('accommodation', 'food') or subcategory = 'upper_reference')))
+    and (basis = 'ceiling' or category not in ('accommodation', 'food') or subcategory <> 'upper_reference')),
+  -- An airport transfer is priced per journey, on top of the daily transport mode.
+  constraint travel_cost_benchmarks_transfer_unit check (
+    category <> 'local_transport' or subcategory <> 'airport_transfer' or unit_type = 'per_journey'),
   -- Which unit a category may use. Units are never mixed.
   constraint travel_cost_benchmarks_unit_for_category check (
     (category = 'accommodation' and unit_type in ('per_room_per_night', 'per_person_per_night'))
@@ -224,16 +250,23 @@ create table public.travel_cost_benchmarks (
     or (category = 'entry_levy' and unit_type = 'per_person')
     or (category in ('insurance', 'connectivity') and unit_type in ('per_person', 'per_person_per_day'))
     or (category = 'misc' and unit_type in ('per_person', 'per_person_per_day', 'per_group', 'per_trip'))),
-  -- A dorm bed is priced per person; a room is priced per room.
+  -- A dorm bed is priced per person; a room is priced per room. An official
+  -- accommodation maximum is always per room.
   constraint travel_cost_benchmarks_dorm_unit check (
     category <> 'accommodation'
-    or (subcategory = 'hostel_dorm_bed') = (unit_type = 'per_person_per_night'))
+    or (basis = 'ceiling' and unit_type = 'per_room_per_night')
+    or (basis <> 'ceiling' and (subcategory = 'hostel_dorm_bed') = (unit_type = 'per_person_per_night')))
 );
--- One live row per key. A ceiling and a typical figure may sit side by side.
+-- One live (served) row per key. A ceiling and a typical figure may sit side by side.
 create unique index travel_cost_benchmarks_live_uidx on public.travel_cost_benchmarks
   (destination_id, category, subcategory, travel_style, unit_type, applies_to, basis,
    coalesce(season_from, ''), coalesce(season_to, ''))
-  where verification_status <> 'retired';
+  where verification_status in ('verified', 'unverified');
+-- ... and at most ONE pending replacement beside it, waiting for review.
+create unique index travel_cost_benchmarks_pending_uidx on public.travel_cost_benchmarks
+  (destination_id, category, subcategory, travel_style, unit_type, applies_to, basis,
+   coalesce(season_from, ''), coalesce(season_to, ''))
+  where verification_status = 'needs_review';
 create index travel_cost_benchmarks_destination_idx on public.travel_cost_benchmarks (destination_id) where verification_status <> 'retired';
 create index travel_cost_benchmarks_source_idx on public.travel_cost_benchmarks (source_id);
 create index travel_cost_benchmarks_currency_idx on public.travel_cost_benchmarks (currency_code);
@@ -257,10 +290,15 @@ create index travel_benchmark_history_benchmark_idx on public.travel_benchmark_h
 
 create or replace function private.travel_log_benchmark() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare batch text := nullif(current_setting('travel.import_batch', true), '');
+declare
+  batch text := nullif(current_setting('travel.import_batch', true), '');
+  -- Set by private.travel_put_benchmark: who the change is made for, used when
+  -- the database owner runs it and there is no signed-in user.
+  named text := nullif(current_setting('travel.actor', true), '');
 begin
   insert into public.travel_benchmark_history (benchmark_id, action, old_row, new_row, actor, import_batch)
-  values (new.id, lower(tg_op), case when tg_op = 'UPDATE' then to_jsonb(old) end, to_jsonb(new), auth.uid(),
+  values (new.id, lower(tg_op), case when tg_op = 'UPDATE' then to_jsonb(old) end, to_jsonb(new),
+          coalesce(auth.uid(), case when named is null then null else named::uuid end),
           case when batch is null then null else batch::uuid end);
   return new;
 end;
@@ -294,6 +332,8 @@ create table public.travel_price_observations (
   source_id             uuid not null references public.travel_data_sources (id),
   source_url            text check (source_url is null or (source_url ~ '^https://' and char_length(source_url) <= 500)),
   observed_on           date not null,
+  source_edition        text check (source_edition is null or char_length(source_edition) <= 80),
+  source_effective_date date,
   season_from           text check (season_from is null or season_from ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
   season_to             text check (season_to is null or season_to ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
   status                text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'flagged')),
@@ -304,7 +344,22 @@ create table public.travel_price_observations (
   reviewed_by           uuid references auth.users (id) on delete set null,
   reviewed_at           timestamptz,
   created_at            timestamptz not null default now(),
-  check ((season_from is null) = (season_to is null))
+  check ((season_from is null) = (season_to is null)),
+  -- The same unit rules the published figures follow.
+  constraint travel_price_observations_unit_for_category check (
+    (category = 'accommodation' and unit_type in ('per_room_per_night', 'per_person_per_night'))
+    or (category = 'food' and unit_type = 'per_person_per_day')
+    or (category = 'local_transport' and unit_type in ('per_person_per_day', 'per_group_per_day', 'per_ride', 'per_journey'))
+    or (category = 'activities' and unit_type in ('per_person_per_day', 'per_group_per_day', 'per_activity', 'per_group'))
+    or (category = 'entry_levy' and unit_type = 'per_person')
+    or (category in ('insurance', 'connectivity') and unit_type in ('per_person', 'per_person_per_day'))
+    or (category = 'misc' and unit_type in ('per_person', 'per_person_per_day', 'per_group', 'per_trip'))),
+  constraint travel_price_observations_dorm_unit check (
+    category <> 'accommodation'
+    or (basis = 'ceiling' and unit_type = 'per_room_per_night')
+    or (basis <> 'ceiling' and (subcategory = 'hostel_dorm_bed') = (unit_type = 'per_person_per_night'))),
+  constraint travel_price_observations_transfer_unit check (
+    category <> 'local_transport' or subcategory <> 'airport_transfer' or unit_type = 'per_journey')
 );
 -- Natural key, so reloading the same reviewed file adds nothing twice.
 create unique index travel_price_observations_natural_uidx on public.travel_price_observations
@@ -407,6 +462,9 @@ create table public.travel_visa_info (
   -- true = this route depends on a condition (e.g. holding another country's visa); never priced.
   conditional               boolean not null default false,
   conditions_note           text check (conditions_note is null or char_length(conditions_note) <= 400),
+  -- The tourist default: where several rows are valid on the arrival date, the
+  -- estimator prices this one and lists the others as alternatives.
+  is_default                boolean not null default false,
   free_form_note            text check (free_form_note is null or char_length(free_form_note) <= 300),   -- free official pre-arrival forms
   valid_from                date,
   valid_until               date,
@@ -428,6 +486,10 @@ create table public.travel_visa_info (
 );
 create index travel_visa_info_lookup_idx on public.travel_visa_info (destination_country, passport_country)
   where verification_status <> 'retired';
+-- One live row per (country, passport, visa type, conditional, valid-from). The loader matches on the same key.
+create unique index travel_visa_info_natural_uidx on public.travel_visa_info
+  (destination_country, passport_country, coalesce(visa_type, ''), conditional, coalesce(valid_from, date '0001-01-01'))
+  where verification_status <> 'retired';
 create index travel_visa_info_source_idx on public.travel_visa_info (source_id);
 create index travel_visa_info_currency_idx on public.travel_visa_info (fee_currency);
 create index travel_visa_info_verified_by_idx on public.travel_visa_info (verified_by);
@@ -442,9 +504,9 @@ create table public.travel_freshness_targets (
   recheck_days integer not null check (recheck_days between 1 and 3650)
 );
 insert into public.travel_freshness_targets (category, recheck_days) values
-  ('exchange_rates', 3), ('visa', 30), ('activities', 90), ('ceiling', 90),
-  ('local_transport', 180), ('accommodation', 180), ('food', 180), ('entry_levy', 180),
-  ('insurance', 180), ('connectivity', 180), ('misc', 180), ('climate', 365), ('holidays', 365);
+  ('exchange_rates', 3), ('visa', 30), ('entry_levy', 30), ('food', 90), ('activities', 90), ('ceiling', 90),
+  ('local_transport', 180), ('accommodation', 180),
+  ('insurance', 180), ('connectivity', 180), ('misc', 180), ('source_licence', 183), ('climate', 365), ('holidays', 365);
 
 -- The default level each travel style starts from (the user can change it).
 -- Taken from the style definitions in the owner's brief.
@@ -462,7 +524,7 @@ insert into public.travel_style_defaults (travel_style, category, subcategory) v
 -- One row of switches and versions.
 create table public.travel_meta (
   id                    boolean primary key default true check (id),
-  data_version          integer not null default 1 check (data_version >= 1),   -- bumped whenever published data changes
+  data_version          integer not null default 1 check (data_version >= 1),   -- bumped whenever published data changes (never for exchange rates: those are read fresh)
   contributions_enabled boolean not null default false,                         -- off until a legal review is recorded
   consent_version       integer not null default 1 check (consent_version >= 1),
   updated_at            timestamptz not null default now()

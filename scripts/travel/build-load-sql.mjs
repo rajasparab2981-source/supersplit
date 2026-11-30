@@ -11,6 +11,12 @@
 // raises an error that lists the rows at fault, and nothing at all is kept.
 // Loading the same files twice is safe: the second run changes nothing.
 //
+// The load runs as the database owner (no actor), which is the one path that
+// may carry benchmarks whose source is SplitPro research. Rows arrive
+// unverified; a row the quality checks question is held for review beside the
+// live figure. Exchange rates are NOT loaded here: they come from the rates
+// job, and the first rate of each currency waits for an admin's cross-check.
+//
 // This script only WRITES a file. It never connects to a database. The
 // database owner runs the result:  supabase db query -f supabase/.temp/travel-load.sql
 // No dependencies: plain Node.
@@ -37,16 +43,16 @@ export const KINDS = [
   { kind: 'benchmarks', file: 'benchmarks.csv',
     columns: ['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type', 'amount_low', 'amount_typical',
       'amount_high', 'currency_code', 'occupancy', 'applies_to', 'season_from', 'season_to', 'geo_scope', 'basis', 'source_slug',
-      'source_url', 'valid_until', 'override_reason', 'internal_notes'] },
+      'source_url', 'valid_until', 'override_reason', 'internal_notes', 'observed_on', 'source_edition', 'source_effective_date'] },
   { kind: 'observations', file: 'observations.csv',
     columns: ['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type', 'basis', 'applies_to', 'occupancy',
       'amount', 'amount_low', 'amount_high', 'currency_code', 'source_slug', 'source_url', 'observed_on', 'season_from', 'season_to',
-      'notes'] },
+      'notes', 'source_edition', 'source_effective_date'] },
   { kind: 'visa', file: 'visa.csv',
     columns: ['destination_country', 'passport_country', 'entry_mode', 'visa_type', 'fee', 'processing_fee', 'other_mandatory_fee',
       'other_mandatory_fee_label', 'fee_currency', 'has_unquantified_extra', 'unquantified_extra_label', 'stay_days', 'entries',
       'validity_note', 'conditional', 'conditions_note', 'free_form_note', 'valid_from', 'valid_until', 'source_slug',
-      'official_source_url', 'source_owner', 'link_policy', 'internal_notes'] },
+      'official_source_url', 'source_owner', 'link_policy', 'internal_notes', 'is_default'] },
   { kind: 'seasonal', file: 'seasonal.csv',
     columns: ['destination_slug', 'month', 'season_type', 'demand_level', 'mean_temp_c', 'rainfall_mm', 'climate_source_slug'] },
   { kind: 'holidays', file: 'holidays.csv', columns: ['country_code', 'holiday_date', 'name', 'tentative', 'source_slug'] },

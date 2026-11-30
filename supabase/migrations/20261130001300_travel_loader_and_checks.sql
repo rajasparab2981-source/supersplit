@@ -11,7 +11,9 @@
 --                                returns flags for a person to look at
 --   private.travel_put_benchmark the ONE place a published figure is written.
 --                                A figure is never edited in place: a change
---                                inserts a new row and retires the old one
+--                                inserts a new row and retires the old one.
+--                                A figure the checks question is held beside
+--                                the live one, which stays served meanwhile
 --   private.travel_load          loads one data file (all-or-nothing, safe to
 --                                run twice, one log row per load)
 --
@@ -136,9 +138,12 @@ $$;
 --   no_rate_for_sanity_check         no current figure and no exchange rate to compare in rupees
 --   missing_source_link              neither the row nor its source has a link
 -- "Current figure" = the live row with the same key and currency that users are
--- served (verified or unverified); while the live row is held for review, the
--- last accepted figure before it. A typical figure is compared with a typical
--- figure and an official maximum with an official maximum, never across.
+-- served (verified or unverified). A row held for review is never the yardstick:
+-- it sits beside the live row, so sending the same doubtful number twice is
+-- compared with the same accepted figure both times. (If an admin has retired
+-- the live row while a replacement is still held, the last accepted figure
+-- before it is used.) A typical figure is compared with a typical figure and
+-- an official maximum with an official maximum, never across.
 -- Hard errors (negative amount, wrong unit for the category, a source that
 -- forbids commercial use) are refused by the tables themselves.
 create or replace function private.travel_check_row(p jsonb) returns text[]
@@ -190,9 +195,9 @@ begin
     flags := array_append(flags, 'unexpected_currency');
   end if;
 
-  -- Against the current figure, when there is one. If the live row is itself
-  -- held for review, the comparison is with the last figure that was accepted,
-  -- so sending the same doubtful number twice does not wave it through.
+  -- Against the current figure, when there is one: the served row, or, when
+  -- there is none but a replacement is held for review, the last figure that
+  -- was accepted. A held row is never compared with itself.
   select case when b.basis = 'ceiling' then b.amount_high_minor else b.amount_typical_minor end into v_current
   from public.travel_cost_benchmarks b
   where b.destination_id = v_dest and b.category = v_cat and b.subcategory = v_sub and b.unit_type = v_unit
@@ -264,14 +269,29 @@ $$;
 -- p uses the benchmarks.csv keys, with ordinary decimal amounts:
 --   { destination_slug, category, subcategory, label?, travel_style?, unit_type, amount_low?, amount_typical?,
 --     amount_high?, currency_code, occupancy?, applies_to?, season_from?, season_to?, geo_scope?, basis?,
---     source_slug, source_url?, valid_until?, override_reason?, internal_notes? }
--- Returns { id, action: inserted | replaced | unchanged, status, flags }.
---   * the same figure again        -> nothing happens (unchanged)
---   * a different figure           -> a new row is inserted and the old one retired
---   * a new row is 'unverified'; if the quality checks raise a flag and no
---     override_reason is given it is held as 'needs_review' instead
--- p_actor is stored as created_by; p_batch is recorded in the change history.
-create or replace function private.travel_put_benchmark(p jsonb, p_actor uuid, p_batch uuid) returns jsonb
+--     source_slug, source_url?, valid_until?, override_reason?, internal_notes?,
+--     observed_on? (the date the page was read; today when not given), source_edition?, source_effective_date? }
+-- Returns { id, action: inserted | replaced | unchanged, status, flags, retired }.
+--   * the same figure again        -> nothing happens (unchanged). A row that gives no observed_on or no
+--                                     override_reason is not "changed" by the stored row having one, so a
+--                                     re-load never downgrades a row that was accepted or verified meanwhile
+--   * a different, clean figure    -> a new 'unverified' row is inserted and the live one retired (replaced)
+--   * a figure the quality checks question, with no override_reason
+--                                  -> the new row is held as 'needs_review' and THE LIVE ROW STAYS LIVE
+--                                     (action "inserted"). It becomes the figure when an admin verifies it with
+--                                     a reason (admin_verify_benchmark) or it is sent again with override_reason;
+--                                     only then is the old row retired
+--   * one held row per key: a newer, different submission retires the older held row (sending the live
+--     figure again is "unchanged" and leaves a held row alone; admin_retire_benchmark withdraws one)
+--   * "retired" is the number of rows this call retired (0, 1 or 2)
+-- p_actor is stored as created_by and, when nobody is signed in, as the actor in the change history;
+-- p_batch is recorded in the change history.
+-- p_origin says which door the figure came through: 'direct' (an admin typing it), 'load' (a data file) or
+-- 'publish' (admin_publish_benchmark). A figure whose source is SplitPro research or community data is only
+-- ever written by 'publish'; the one exception is a 'load' run by the database owner (p_actor null), so that
+-- the reviewed data files can be loaded into a new database.
+create or replace function private.travel_put_benchmark(p jsonb, p_actor uuid, p_batch uuid, p_origin text default 'direct')
+returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_slug     text := lower(nullif(btrim(coalesce(p ->> 'destination_slug', '')), ''));
@@ -290,23 +310,36 @@ declare
   v_url      text := nullif(btrim(coalesce(p ->> 'source_url', '')), '');
   v_reason   text := nullif(btrim(coalesce(p ->> 'override_reason', '')), '');
   v_notes    text := nullif(btrim(coalesce(p ->> 'internal_notes', '')), '');
+  v_edition  text := nullif(btrim(coalesce(p ->> 'source_edition', '')), '');
   v_occ_txt  text := nullif(btrim(coalesce(p ->> 'occupancy', '')), '');
   v_until_txt text := nullif(btrim(coalesce(p ->> 'valid_until', '')), '');
+  v_obs_txt  text := nullif(btrim(coalesce(p ->> 'observed_on', '')), '');
+  v_eff_txt  text := nullif(btrim(coalesce(p ->> 'source_effective_date', '')), '');
+  v_origin   text := coalesce(p_origin, 'direct');
   v_dest     uuid;
   v_src      uuid;
+  v_srctype  text;
   v_low      bigint;
   v_typ      bigint;
   v_high     bigint;
   v_occ      smallint;
   v_until    date;
-  old        public.travel_cost_benchmarks;
+  v_obs      date;
+  v_eff      date;
+  live       public.travel_cost_benchmarks;
+  pending    public.travel_cost_benchmarks;
+  same_id    uuid;
   other_unit text;
   flags      text[];
   v_status   text;
   v_id       uuid;
   v_action   text;
+  n_retired  integer := 0;
   cname      text;
 begin
+  if v_origin not in ('direct', 'load', 'publish') then
+    raise exception 'unknown origin for a benchmark' using errcode = '22023';
+  end if;
   if v_slug is null then raise exception 'destination_slug is required' using errcode = '22023'; end if;
   if v_srcslug is null then raise exception 'source_slug is required' using errcode = '22023'; end if;
   if v_cat is null then raise exception 'category is required' using errcode = '22023'; end if;
@@ -318,7 +351,7 @@ begin
   if v_dest is null then
     raise exception 'unknown destination %', left(v_slug, 60) using errcode = '22023';
   end if;
-  select s.id into v_src from public.travel_data_sources s where s.slug = v_srcslug;
+  select s.id, s.source_type into v_src, v_srctype from public.travel_data_sources s where s.slug = v_srcslug;
   if v_src is null then
     raise exception 'unknown source %', left(v_srcslug, 60) using errcode = '22023';
   end if;
@@ -343,6 +376,24 @@ begin
     end if;
     v_until := v_until_txt::date;
   end if;
+  if v_obs_txt is not null then
+    if v_obs_txt !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+      raise exception 'observed_on must be a date like 2026-01-31' using errcode = '22023';
+    end if;
+    v_obs := v_obs_txt::date;
+    if v_obs > current_date + 1 then
+      raise exception 'observed_on is in the future' using errcode = '22023';
+    end if;
+  end if;
+  if v_eff_txt is not null then
+    if v_eff_txt !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+      raise exception 'source_effective_date must be a date like 2026-01-31' using errcode = '22023';
+    end if;
+    v_eff := v_eff_txt::date;
+  end if;
+  if char_length(v_edition) > 80 then
+    raise exception 'source_edition is too long (max 80 characters)' using errcode = '22023';
+  end if;
 
   -- Units never mix: one unit per (destination, category, subcategory).
   -- An official maximum (ceiling) sits beside the figures and is exempt.
@@ -357,24 +408,52 @@ begin
     end if;
   end if;
 
-  -- The live row with the same key, if any.
-  select * into old from public.travel_cost_benchmarks b
+  -- The rows with the same key: the one users are served, and the one held for review, if any.
+  select * into live from public.travel_cost_benchmarks b
   where b.destination_id = v_dest and b.category = v_cat and b.subcategory = v_sub
     and b.travel_style = v_style and b.unit_type = v_unit and b.applies_to = v_applies and b.basis = v_basis
     and coalesce(b.season_from, '') = coalesce(v_sf, '') and coalesce(b.season_to, '') = coalesce(v_st, '')
-    and b.verification_status <> 'retired'
+    and b.verification_status in ('verified', 'unverified')
+  for update;
+  select * into pending from public.travel_cost_benchmarks b
+  where b.destination_id = v_dest and b.category = v_cat and b.subcategory = v_sub
+    and b.travel_style = v_style and b.unit_type = v_unit and b.applies_to = v_applies and b.basis = v_basis
+    and coalesce(b.season_from, '') = coalesce(v_sf, '') and coalesce(b.season_to, '') = coalesce(v_st, '')
+    and b.verification_status = 'needs_review'
   for update;
 
-  if old.id is not null
-     and (old.label, old.amount_low_minor, old.amount_typical_minor, old.amount_high_minor, old.currency_code::text,
-          old.occupancy, old.geo_scope, old.source_id, old.source_url, old.valid_until, old.override_reason, old.internal_notes)
-         is not distinct from
-         (v_label, v_low, v_typ, v_high, v_cur, v_occ, v_geo, v_src, v_url, v_until, v_reason, v_notes) then
-    return jsonb_build_object('id', old.id, 'action', 'unchanged', 'status', old.verification_status,
-                              'flags', to_jsonb(old.review_flags));
+  -- Is this the figure one of them already holds? (The held row is looked at first.)
+  select b.id into same_id from public.travel_cost_benchmarks b
+  where b.id in (live.id, pending.id)
+    and (b.label, b.amount_low_minor, b.amount_typical_minor, b.amount_high_minor, b.currency_code::text,
+         b.occupancy, b.geo_scope, b.source_id, b.source_url, b.valid_until, b.internal_notes,
+         b.source_edition, b.source_effective_date)
+        is not distinct from
+        (v_label, v_low, v_typ, v_high, v_cur, v_occ, v_geo, v_src, v_url, v_until, v_notes, v_edition, v_eff)
+    and (v_obs is null or b.observed_on = v_obs)
+    and (v_reason is null or b.override_reason is not distinct from v_reason)
+  order by (b.verification_status = 'needs_review') desc
+  limit 1;
+
+  if same_id is not null and same_id = pending.id then
+    return jsonb_build_object('id', pending.id, 'action', 'unchanged', 'status', pending.verification_status,
+                              'flags', to_jsonb(pending.review_flags), 'retired', 0);
+  end if;
+  if same_id is not null then
+    -- The figure that is already live. Nothing is touched, not even a held
+    -- replacement: re-loading an unchanged file must change nothing. (A held
+    -- row that is no longer wanted is withdrawn with admin_retire_benchmark.)
+    return jsonb_build_object('id', live.id, 'action', 'unchanged', 'status', live.verification_status,
+                              'flags', to_jsonb(live.review_flags), 'retired', 0);
   end if;
 
-  -- Checked against the figure it replaces, so before that one is retired.
+  -- From here on a row will be written. Research and community figures only come from reviewed readings.
+  if v_srctype in ('operator_research', 'community')
+     and not (v_origin = 'publish' or (v_origin = 'load' and p_actor is null)) then
+    raise exception 'figures from SplitPro research are published from reviewed readings' using errcode = '22023';
+  end if;
+
+  -- Checked against the figure it would replace, which is still live.
   flags := private.travel_check_row(jsonb_build_object(
     'destination_id', v_dest, 'category', v_cat, 'subcategory', v_sub, 'unit_type', v_unit,
     'travel_style', v_style, 'applies_to', v_applies, 'basis', v_basis,
@@ -383,11 +462,20 @@ begin
     'source_id', v_src, 'source_url', v_url));
   v_status := case when coalesce(array_length(flags, 1), 0) > 0 and v_reason is null then 'needs_review' else 'unverified' end;
 
-  -- The history trigger reads this to record which import a change came from.
+  -- The history trigger reads these: which import a change came from, and who
+  -- it was made for when the database owner runs it.
   perform set_config('travel.import_batch', coalesce(p_batch::text, ''), true);
+  perform set_config('travel.actor', coalesce(p_actor::text, ''), true);
 
-  if old.id is not null then
-    update public.travel_cost_benchmarks set verification_status = 'retired', retired_at = now() where id = old.id;
+  -- One held row per key: this submission takes the place of an older held one.
+  if pending.id is not null then
+    update public.travel_cost_benchmarks set verification_status = 'retired', retired_at = now() where id = pending.id;
+    n_retired := n_retired + 1;
+  end if;
+  -- An accepted figure retires the live row now. A held one leaves it live.
+  if v_status = 'unverified' and live.id is not null then
+    update public.travel_cost_benchmarks set verification_status = 'retired', retired_at = now() where id = live.id;
+    n_retired := n_retired + 1;
     v_action := 'replaced';
   else
     v_action := 'inserted';
@@ -396,32 +484,40 @@ begin
   insert into public.travel_cost_benchmarks
     (destination_id, category, subcategory, label, travel_style, unit_type, amount_low_minor, amount_typical_minor,
      amount_high_minor, currency_code, occupancy, applies_to, season_from, season_to, geo_scope, basis, source_id,
-     source_url, verification_status, valid_until, override_reason, internal_notes, review_flags, created_by)
+     source_url, observed_on, source_edition, source_effective_date, verification_status, valid_until,
+     override_reason, internal_notes, review_flags, created_by)
   values
     (v_dest, v_cat, v_sub, v_label, v_style, v_unit, v_low, v_typ, v_high, v_cur, v_occ, v_applies, v_sf, v_st,
-     v_geo, v_basis, v_src, v_url, v_status, v_until, v_reason, v_notes, flags, p_actor)
+     v_geo, v_basis, v_src, v_url, coalesce(v_obs, current_date), v_edition, v_eff, v_status, v_until,
+     v_reason, v_notes, flags, p_actor)
   returning id into v_id;
 
   perform set_config('travel.import_batch', '', true);
+  perform set_config('travel.actor', '', true);
 
   -- A whole-file load bumps the version once, at its end.
   if coalesce(current_setting('travel.defer_version_bump', true), '') <> '1' then
     perform private.travel_bump_version();
   end if;
 
-  return jsonb_build_object('id', v_id, 'action', v_action, 'status', v_status, 'flags', to_jsonb(flags));
+  return jsonb_build_object('id', v_id, 'action', v_action, 'status', v_status, 'flags', to_jsonb(flags),
+                            'retired', n_retired);
 exception
   when check_violation then
     get stacked diagnostics cname = constraint_name;
     raise exception '%', case cname
       when 'travel_cost_benchmarks_unit_for_category' then format('unit %s is not allowed for category %s', v_unit, v_cat)
-      when 'travel_cost_benchmarks_dorm_unit' then 'a dorm bed is priced per_person_per_night and a room per_room_per_night'
+      when 'travel_cost_benchmarks_dorm_unit' then
+        'a dorm bed is priced per_person_per_night and a room per_room_per_night; an official maximum is always per_room_per_night'
+      when 'travel_cost_benchmarks_transfer_unit' then 'an airport transfer is priced per_journey'
+      when 'travel_cost_benchmarks_ceiling_shape' then
+        'an official maximum (basis ceiling) needs travel_style any and geo_scope exact, and for accommodation and food the subcategory upper_reference; upper_reference is for official maximums only'
       when 'travel_cost_benchmarks_subcategory_lists' then format('subcategory %s is not on the list for category %s', v_sub, v_cat)
       when 'travel_cost_benchmarks_amounts_by_basis' then
         'amount_typical is required, except for basis ceiling, which takes amount_high only'
       when 'travel_cost_benchmarks_amounts_ordered' then 'the amounts must run low <= typical <= high'
       when 'travel_cost_benchmarks_season_pair' then 'season_from and season_to must be given together'
-      when 'travel_cost_benchmarks_occupancy_only_stay' then 'occupancy applies to accommodation only'
+      when 'travel_cost_benchmarks_occupancy_scope' then 'occupancy applies to accommodation and local transport only'
       when 'travel_cost_benchmarks_category_check' then format('unknown category %s', v_cat)
       when 'travel_cost_benchmarks_unit_type_check' then format('unknown unit_type %s', v_unit)
       when 'travel_cost_benchmarks_travel_style_check' then format('unknown travel_style %s', v_style)
@@ -455,8 +551,13 @@ $$;
 --   * safe to run twice: rows are matched on their natural key, and a second
 --     load of the same file changes nothing
 --   * one row in travel_refresh_logs per load, including failed ones
--- Counting: a replaced benchmark counts as one "updated" and one "retired";
+-- Counting: a replaced benchmark counts as one "updated" and one "retired". A
+-- benchmark held for review counts as "inserted" and "flagged" (the live row
+-- stays; an older held row it takes the place of counts as "retired").
 -- "flagged" = benchmarks held as needs_review plus observations flagged.
+-- A benchmark whose source is SplitPro research or community data is refused
+-- when p_actor is given (an admin import); the database owner's own load
+-- (p_actor null) may carry them, so the data files can be loaded again.
 create or replace function private.travel_load(p_kind text, p_rows jsonb, p_actor uuid default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -505,6 +606,7 @@ declare
   v_tags   text[];
   b1       boolean;
   b2       boolean;
+  b3       boolean;
   v_int    integer;
   v_d1     date;
   v_d2     date;
@@ -553,19 +655,20 @@ begin
     cap := 2000; allowed := array['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type',
                                   'amount_low', 'amount_typical', 'amount_high', 'currency_code', 'occupancy',
                                   'applies_to', 'season_from', 'season_to', 'geo_scope', 'basis', 'source_slug',
-                                  'source_url', 'valid_until', 'override_reason', 'internal_notes'];
+                                  'source_url', 'valid_until', 'override_reason', 'internal_notes',
+                                  'observed_on', 'source_edition', 'source_effective_date'];
   elsif p_kind = 'observations' then
     cap := 2000; allowed := array['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type',
                                   'basis', 'applies_to', 'occupancy', 'amount', 'amount_low', 'amount_high',
                                   'currency_code', 'source_slug', 'source_url', 'observed_on', 'season_from',
-                                  'season_to', 'notes'];
+                                  'season_to', 'notes', 'source_edition', 'source_effective_date'];
   elsif p_kind = 'visa' then
     cap := 1000; allowed := array['destination_country', 'passport_country', 'entry_mode', 'visa_type', 'fee',
                                   'processing_fee', 'other_mandatory_fee', 'other_mandatory_fee_label', 'fee_currency',
                                   'has_unquantified_extra', 'unquantified_extra_label', 'stay_days', 'entries',
                                   'validity_note', 'conditional', 'conditions_note', 'free_form_note', 'valid_from',
                                   'valid_until', 'source_slug', 'official_source_url', 'source_owner', 'link_policy',
-                                  'internal_notes'];
+                                  'internal_notes', 'is_default'];
   elsif p_kind = 'seasonal' then
     cap := 5000; allowed := array['destination_slug', 'month', 'season_type', 'demand_level', 'mean_temp_c',
                                   'rainfall_mm', 'climate_source_slug'];
@@ -813,9 +916,9 @@ begin
             if seen ? k then
               raise exception 'the same figure appears twice in this file (see row %)', seen ->> k using errcode = '22023';
             end if;
-            res := private.travel_put_benchmark(r, p_actor, v_batch);
+            res := private.travel_put_benchmark(r, p_actor, v_batch, 'load');
             outcome := case res ->> 'action' when 'inserted' then 'inserted' when 'replaced' then 'updated' else 'unchanged' end;
-            if res ->> 'action' = 'replaced' then n_ret := n_ret + 1; end if;
+            n_ret := n_ret + coalesce((res ->> 'retired')::integer, 0);
             if res ->> 'action' <> 'unchanged' and res ->> 'status' = 'needs_review' then n_flag := n_flag + 1; end if;
 
           -- ===== observations =====
@@ -858,6 +961,13 @@ begin
               end if;
               v_occ := (r ->> 'occupancy')::smallint;
             end if;
+            v_d2 := null;
+            if r ? 'source_effective_date' then
+              if (r ->> 'source_effective_date') !~ date_re then
+                raise exception 'source_effective_date must be a date like 2026-01-31' using errcode = '22023';
+              end if;
+              v_d2 := (r ->> 'source_effective_date')::date;
+            end if;
             -- The same unit rule the published figures follow.
             if not exists (
                 select 1 from public.travel_sanity_bands sb where sb.category = v_cat and sb.unit_type = v_unit) then
@@ -894,12 +1004,12 @@ begin
               insert into public.travel_price_observations
                 (destination_id, category, subcategory, label, travel_style, unit_type, basis, applies_to, occupancy,
                  original_amount_minor, original_low_minor, original_high_minor, original_currency,
-                 normalized_inr_minor, rate_used, rate_date, source_id, source_url, observed_on, season_from, season_to,
-                 status, flags, notes, created_by)
+                 normalized_inr_minor, rate_used, rate_date, source_id, source_url, observed_on, source_edition,
+                 source_effective_date, season_from, season_to, status, flags, notes, created_by)
               values
                 (v_dest, v_cat, v_sub, r ->> 'label', v_style, v_unit, v_basis, v_applies, v_occ,
                  v_amt, v_low, v_high, v_cur, v_inr::bigint, v_rate, v_rdate, v_src, v_url, v_d1,
-                 r ->> 'season_from', r ->> 'season_to',
+                 r ->> 'source_edition', v_d2, r ->> 'season_from', r ->> 'season_to',
                  case when coalesce(array_length(flags, 1), 0) > 0 then 'flagged' else 'pending' end, flags, r ->> 'notes', p_actor);
               outcome := 'inserted';
               if coalesce(array_length(flags, 1), 0) > 0 then n_flag := n_flag + 1; end if;
@@ -933,6 +1043,11 @@ begin
             if v in ('true', 't', 'yes', 'y', '1') then b2 := true;
             elsif v in ('false', 'f', 'no', 'n', '0') then b2 := false;
             else raise exception 'has_unquantified_extra must be true or false' using errcode = '22023';
+            end if;
+            v := lower(coalesce(r ->> 'is_default', 'false'));
+            if v in ('true', 't', 'yes', 'y', '1') then b3 := true;
+            elsif v in ('false', 'f', 'no', 'n', '0') then b3 := false;
+            else raise exception 'is_default must be true or false' using errcode = '22023';
             end if;
 
             v_d1 := null; v_d2 := null;
@@ -968,10 +1083,13 @@ begin
               v_int := (r ->> 'stay_days')::integer;
             end if;
 
-            k := concat_ws('|', v_country, v_pass, v_mode, b1::text, coalesce(v_d1::text, ''));
+            -- The natural key, the same one the table's unique index uses:
+            -- country, passport, visa type, conditional and valid-from.
+            k := concat_ws('|', v_country, v_pass, coalesce(r ->> 'visa_type', ''), b1::text, coalesce(v_d1::text, ''));
             visa := null;
             select * into visa from public.travel_visa_info t
-            where t.destination_country = v_country and t.passport_country = v_pass and t.entry_mode = v_mode
+            where t.destination_country = v_country and t.passport_country = v_pass
+              and coalesce(t.visa_type, '') = coalesce(r ->> 'visa_type', '')
               and t.conditional = b1 and t.valid_from is not distinct from v_d1
             order by (t.verification_status <> 'retired') desc, t.created_at desc
             limit 1
@@ -983,20 +1101,20 @@ begin
                  other_mandatory_fee_minor, other_mandatory_fee_label, fee_currency, has_unquantified_extra,
                  unquantified_extra_label, stay_days, entries, validity_note, conditional, conditions_note,
                  free_form_note, valid_from, valid_until, source_id, official_source_url, source_owner, link_policy,
-                 verification_status, internal_notes, created_by)
+                 verification_status, internal_notes, is_default, created_by)
               values
                 (v_country, v_pass, v_mode, r ->> 'visa_type', v_fee, v_pfee, v_ofee, r ->> 'other_mandatory_fee_label',
                  v_cur, b2, r ->> 'unquantified_extra_label', v_int, lower(r ->> 'entries'), r ->> 'validity_note', b1,
                  r ->> 'conditions_note', r ->> 'free_form_note', v_d1, v_d2, v_src, r ->> 'official_source_url',
-                 r ->> 'source_owner', lower(r ->> 'link_policy'), 'unverified', r ->> 'internal_notes', p_actor);
+                 r ->> 'source_owner', lower(r ->> 'link_policy'), 'unverified', r ->> 'internal_notes', b3, p_actor);
               outcome := 'inserted';
-            elsif (visa.visa_type, visa.fee_minor, visa.processing_fee_minor, visa.other_mandatory_fee_minor,
+            elsif (visa.entry_mode, visa.is_default, visa.fee_minor, visa.processing_fee_minor, visa.other_mandatory_fee_minor,
                    visa.other_mandatory_fee_label, visa.fee_currency::text, visa.has_unquantified_extra,
                    visa.unquantified_extra_label, visa.stay_days, visa.entries, visa.validity_note, visa.conditions_note,
                    visa.free_form_note, visa.valid_until, visa.source_id, visa.official_source_url, visa.source_owner,
                    visa.link_policy, visa.internal_notes)
                   is not distinct from
-                  (r ->> 'visa_type', v_fee, v_pfee, v_ofee, r ->> 'other_mandatory_fee_label', v_cur, b2,
+                  (v_mode, b3, v_fee, v_pfee, v_ofee, r ->> 'other_mandatory_fee_label', v_cur, b2,
                    r ->> 'unquantified_extra_label', v_int, lower(r ->> 'entries'), r ->> 'validity_note',
                    r ->> 'conditions_note', r ->> 'free_form_note', v_d2, v_src, r ->> 'official_source_url',
                    r ->> 'source_owner', lower(r ->> 'link_policy'), r ->> 'internal_notes') then
@@ -1004,7 +1122,7 @@ begin
             else
               -- A changed visa row is no longer the row somebody checked.
               update public.travel_visa_info t set
-                visa_type = r ->> 'visa_type', fee_minor = v_fee, processing_fee_minor = v_pfee,
+                entry_mode = v_mode, is_default = b3, fee_minor = v_fee, processing_fee_minor = v_pfee,
                 other_mandatory_fee_minor = v_ofee, other_mandatory_fee_label = r ->> 'other_mandatory_fee_label',
                 fee_currency = v_cur, has_unquantified_extra = b2, unquantified_extra_label = r ->> 'unquantified_extra_label',
                 stay_days = v_int, entries = lower(r ->> 'entries'), validity_note = r ->> 'validity_note',
@@ -1107,8 +1225,13 @@ begin
             cname := regexp_replace(regexp_replace(coalesce(cname, ''),
               '^(currencies|travel_countries|travel_cities|travel_destinations|travel_data_sources|travel_cost_benchmarks|travel_price_observations|travel_visa_info|travel_seasonal_data|travel_public_holidays)_', ''),
               '_?check[0-9]*$', '');
-            msg := case when cname = '' then 'some values do not fit together or are not allowed'
-                        else format('%s has a value that is not allowed', cname) end;
+            msg := case cname
+                     when '' then 'some values do not fit together or are not allowed'
+                     when 'dorm_unit' then
+                       'a dorm bed is priced per_person_per_night and a room per_room_per_night; an official maximum is always per_room_per_night'
+                     when 'transfer_unit' then 'an airport transfer is priced per_journey'
+                     when 'unit_for_category' then 'that unit is not allowed for that category'
+                     else format('%s has a value that is not allowed', cname) end;
             errs := errs || jsonb_build_object('row', i, 'message', format('row %s: %s', i, msg));
           when not_null_violation then
             get stacked diagnostics cname = column_name;
@@ -1162,5 +1285,5 @@ $$;
 revoke all on function private.travel_to_minor(text, text) from public, anon, authenticated;
 revoke all on function private.travel_bump_version() from public, anon, authenticated;
 revoke all on function private.travel_check_row(jsonb) from public, anon, authenticated;
-revoke all on function private.travel_put_benchmark(jsonb, uuid, uuid) from public, anon, authenticated;
+revoke all on function private.travel_put_benchmark(jsonb, uuid, uuid, text) from public, anon, authenticated;
 revoke all on function private.travel_load(text, jsonb, uuid) from public, anon, authenticated;

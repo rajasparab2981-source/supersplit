@@ -68,8 +68,9 @@ const ALLOWED_EXPONENTS = new Set([0, 2, 3]);
 const VISA_LINK_POLICY = 'name_only';
 
 // ---------- Expectations checked after the build (task step 5) ----------
+// Minor units follow CLDR's practical-use digits, not ISO 4217: IDR is 0 in CLDR (ISO says 2).
 const EXPECT_CURRENCIES = {
-  INR: 2, THB: 2, IDR: 2, AED: 2, SGD: 2, MYR: 2, VND: 0, LKR: 2, NPR: 2, GBP: 2,
+  INR: 2, THB: 2, IDR: 0, AED: 2, SGD: 2, MYR: 2, VND: 0, LKR: 2, NPR: 2, GBP: 2,
   EUR: 2, JPY: 0, MVR: 2, HKD: 2, TRY: 2, USD: 2,
 };
 const EXPECT_COUNTRIES = {

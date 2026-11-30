@@ -13,7 +13,7 @@ interface LoadResult {
   retired: number; flagged: number; errors: { row: number; message: string }[];
 }
 interface ListResult<T = Json> { rows: T[]; total: number; page: number; page_size: number }
-interface PutResult { id: string; action: string; status: string; flags: string[]; observation_count?: number; readings?: number }
+interface PutResult { id: string; action: string; status: string; flags: string[]; retired?: number; observation_count?: number; readings?: number }
 interface Coverage { slug: string; international: boolean; coverage: Record<string, string> }
 
 let db: TestDb;
@@ -36,10 +36,20 @@ const version = async () => (await db.admin<{ v: number }>('select data_version 
 const benchmark = async (id: string) => (await db.admin<{
   status: string; low: number | null; typical: number | null; high: number | null; n: number; url: string | null;
   verified_by: string | null; verified: boolean; retired: boolean; notes: string | null; created_by: string | null;
+  page: string | null; reason: string | null; observed: string; edition: string | null; effective: string | null;
 }>(`select verification_status as status, amount_low_minor::int as low, amount_typical_minor::int as typical,
            amount_high_minor::int as high, observation_count as n, source_url as url, verified_by,
-           last_verified_at is not null as verified, retired_at is not null as retired, internal_notes as notes, created_by
+           last_verified_at is not null as verified, retired_at is not null as retired, internal_notes as notes, created_by,
+           verified_page_url as page, override_reason as reason, observed_on::text as observed, source_edition as edition,
+           source_effective_date::text as effective
     from public.travel_cost_benchmarks where id = $1`, [id]))[0]!;
+/** What an ordinary signed-in user is served for Testville. */
+const served = async () => {
+  const dest = (await db.admin<{ id: string }>(`select id from public.travel_destinations where slug = 'testville'`))[0]!.id;
+  return (await db.as<{ r: { benchmarks: Record<string, any>[]; under_review: { category: string; subcategory: string }[] } }>(
+    user, 'select travel_estimate_inputs($1) as r', [dest]))[0]!.r;
+};
+const today = async () => (await db.admin<{ d: string }>('select current_date::text as d'))[0]!.d;
 const coverage = async (slug: string) =>
   (await call<Coverage[]>('admin_coverage()')).find((d) => d.slug === slug)!.coverage;
 
@@ -226,9 +236,14 @@ describe('benchmarks: save, verify, retire', () => {
     const before = await version();
     expect(await sqlstate(db.as(admin, 'select admin_verify_benchmark($1, $2)', [metro, 'http://example.test/plain']))).toBe('22023');
     await db.as(admin, 'select admin_verify_benchmark($1, $2)', [metro, 'https://example.test/fares/metro-2026']);
+    // The page that was checked is kept beside the figure's own link, which is not overwritten.
     expect(await benchmark(metro)).toMatchObject({ status: 'verified', verified_by: admin, verified: true,
-      url: 'https://example.test/fares/metro-2026', typical: 10000 });
+      url: 'https://example.test/fares/metro', page: 'https://example.test/fares/metro-2026', typical: 10000 });
     expect(await version()).toBe(before + 1);
+    // Admins see the page in their list; users are never served it.
+    const row = (await list<{ id: string; verified_page_url: string; observed_on: string }>('benchmarks', { category: 'local_transport' })).rows[0]!;
+    expect(row).toMatchObject({ id: metro, verified_page_url: 'https://example.test/fares/metro-2026', observed_on: await today() });
+    expect(JSON.stringify(await served())).not.toContain('metro-2026');
     expect(await sqlstate(db.as(admin, 'select admin_verify_benchmark($1)', ['00000000-0000-4000-8000-000000000000']))).toBe('P0002');
   });
 
@@ -250,23 +265,64 @@ describe('benchmarks: save, verify, retire', () => {
     expect(history.rows.every((h) => h.actor === admin)).toBe(true);
   });
 
-  it('a figure the checks question is held for review and cannot be verified until a reason is given', async () => {
+  let busLive: string, busHeld: string;
+  const busServed = async () => (await served()).benchmarks.filter((b) => b.subcategory === 'bus')
+    .map((b) => [b.id, b.amount_typical_minor, b.verification_status]);
+
+  it('a figure the checks question is held for review, and users keep being served the old figure meanwhile', async () => {
     const first = await call<PutResult>('admin_save_benchmark($1::jsonb)', [j(bench({ subcategory: 'bus', source_url: 'https://example.test/fares/bus' }))]);
     expect(first.status).toBe('unverified');
+    busLive = first.id;
     const jump = bench({ subcategory: 'bus', source_url: 'https://example.test/fares/bus', amount_typical: '300.00' });
     const held = await call<PutResult>('admin_save_benchmark($1::jsonb)', [j(jump)]);
-    expect(held).toMatchObject({ action: 'replaced', status: 'needs_review' });
+    expect(held).toMatchObject({ action: 'inserted', status: 'needs_review', retired: 0 });
     expect(held.flags).toContain('jump_over_50pct');
-    expect((await benchmark(first.id)).status).toBe('retired');           // replaced, never edited
-    expect(await sqlstate(db.as(admin, 'select admin_verify_benchmark($1)', [held.id]))).toBe('22023');
-    expect((await benchmark(held.id)).status).toBe('needs_review');
+    busHeld = held.id;
+    expect((await benchmark(busLive)).status).toBe('unverified');         // NOT retired: it is still the figure
+    expect(await busServed()).toEqual([[busLive, 10000, 'unverified']]);
+    expect((await served()).under_review).toEqual([]);                    // the level still has a figure
+
+    // It cannot be verified without a reason, and nothing changes when that is refused.
+    const refused = await failure(db.as(admin, 'select admin_verify_benchmark($1)', [busHeld]));
+    expect(refused.code).toBe('22023');
+    expect(refused.message).toContain('held for review');
+    expect(await sqlstate(db.as(admin, 'select admin_verify_benchmark($1, $2, $3)', [busHeld, null, '   ']))).toBe('22023');
+    expect(await sqlstate(db.as(admin, 'select admin_verify_benchmark($1, $2, $3)', [busHeld, null, 'r'.repeat(301)]))).toBe('22023');
+    expect((await benchmark(busHeld)).status).toBe('needs_review');
+    expect((await benchmark(busLive)).status).toBe('unverified');
+    expect(await busServed()).toEqual([[busLive, 10000, 'unverified']]);
   });
 
-  it('a figure from SplitPro research cannot be typed in directly', async () => {
-    const res = await failure(db.as(admin, 'select admin_save_benchmark($1::jsonb)', [j(bench({
-      category: 'food', subcategory: 'mid_range', unit_type: 'per_person_per_day', source_slug: 'test-research' }))]));
-    expect(res.code).toBe('22023');
-    expect(res.message).toContain('approved readings');
+  it('verifying the held figure with a reason makes it the figure, and only then retires the old one', async () => {
+    const before = await version();
+    await db.as(admin, 'select admin_verify_benchmark($1, $2, $3)',
+      [busHeld, 'https://example.test/fares/bus-2026', 'Fictional fare rise confirmed on the official page']);
+    expect(await benchmark(busHeld)).toMatchObject({ status: 'verified', typical: 30000, verified_by: admin, verified: true,
+      reason: 'Fictional fare rise confirmed on the official page', page: 'https://example.test/fares/bus-2026',
+      url: 'https://example.test/fares/bus' });
+    expect(await benchmark(busLive)).toMatchObject({ status: 'retired', retired: true, typical: 10000 });
+    expect(await busServed()).toEqual([[busHeld, 30000, 'verified']]);
+    expect(await version()).toBe(before + 1);
+    // The retirement is in the old row's history, under the admin's name.
+    const history = await list<{ action: string; actor: string; new_row: { verification_status: string } }>('benchmark_history', { benchmark_id: busLive });
+    expect(history.rows.map((h) => [h.action, h.actor, h.new_row.verification_status]))
+      .toEqual([['update', admin, 'retired'], ['insert', admin, 'unverified']]);
+    // An ordinary (not held) figure still verifies without any reason.
+    expect(await sqlstate(db.as(admin, 'select admin_verify_benchmark($1)', [busHeld]))).toBe('no error');
+  });
+
+  it('a figure from SplitPro research or community data cannot be typed in or imported', async () => {
+    await call<string>('admin_save_source($1::jsonb)', [j({
+      slug: 'test-community', name: 'Traveller reports (fictional)', source_type: 'community',
+      url: 'https://example.test/community', commercial_use_allowed: 'true', reuse_basis: 'written_permission' })]);
+    for (const slug of ['test-research', 'test-community']) {
+      const row = bench({ category: 'food', subcategory: 'mid_range', unit_type: 'per_person_per_day', source_slug: slug });
+      const res = await failure(db.as(admin, 'select admin_save_benchmark($1::jsonb)', [j(row)]));
+      expect(res, slug).toEqual({ code: '22023', message: 'figures from SplitPro research are published from reviewed readings' });
+      const imported = await importRows('benchmarks', [row]);
+      expect(imported.ok, slug).toBe(false);
+      expect(imported.errors, slug).toEqual([{ row: 1, message: 'row 1: figures from SplitPro research are published from reviewed readings' }]);
+    }
     expect((await list('benchmarks', { category: 'food' })).total).toBe(0);
   });
 
@@ -317,7 +373,7 @@ describe('observations: add, review, publish', () => {
     expect(res).toMatchObject({ action: 'inserted', status: 'unverified', observation_count: 1, readings: 1 });
     towerBenchmark = res.id;
     expect(await benchmark(towerBenchmark)).toMatchObject({ status: 'unverified', low: 5000, typical: 5000, high: 5000, n: 1,
-      url: 'https://example.test/tower', created_by: admin });
+      url: 'https://example.test/tower', created_by: admin, observed: '2026-11-01' });   // the day the page was read
     expect(await version()).toBe(before + 1);
     const linked = (await list<{ id: number }>('observations', { benchmark_id: towerBenchmark })).rows;
     expect(linked.map((o) => o.id)).toEqual([tower]);
@@ -353,7 +409,8 @@ describe('observations: add, review, publish', () => {
 
     const res = await publish({ observation_ids: hotels });
     expect(res).toMatchObject({ action: 'inserted', status: 'unverified', observation_count: 3, readings: 3 });
-    expect(await benchmark(res.id)).toMatchObject({ status: 'unverified', low: 90000, typical: 100000, high: 140000, n: 3, url: null });
+    expect(await benchmark(res.id)).toMatchObject({ status: 'unverified', low: 90000, typical: 100000, high: 140000, n: 3, url: null,
+      observed: '2026-11-03' });                                            // the newest reading
     const linked = (await list<{ id: number }>('observations', { benchmark_id: res.id })).rows.map((o) => o.id).sort();
     expect(linked).toEqual([...hotels].sort());
     const shown = (await list<{ occupancy: number; source_slug: string; amount_low: string; amount_typical: string; amount_high: string }>(
@@ -368,6 +425,40 @@ describe('observations: add, review, publish', () => {
     expect(await sqlstate(db.as(admin, 'select admin_publish_benchmark($1::jsonb)', [j({ observation_ids: [tower, 999999] })]))).toBe('P0002');
     expect(await sqlstate(db.as(admin, 'select admin_publish_benchmark($1::jsonb)', [j({ observation_ids: [] })]))).toBe('22023');
     expect(await sqlstate(db.as(admin, 'select admin_publish_benchmark($1::jsonb)', [j({ observation_ids: ['1; drop table x'] })]))).toBe('22023');
+  });
+
+  it('SplitPro research needs three readings from three DIFFERENT pages', async () => {
+    const meal = (n: number, url: string) => reading({ category: 'food', subcategory: 'mid_range', label: '', unit_type: 'per_person_per_day',
+      amount: '100.00', source_slug: 'test-research', source_url: url, observed_on: `2026-11-1${n}` });
+    const a1 = await addReading(meal(1, 'https://example.test/cafe-a'));
+    const a2 = await addReading(meal(2, 'https://example.test/cafe-a'));     // the same page read again
+    const b = await addReading(meal(3, 'https://example.test/cafe-b'));
+    const none = await addReading(meal(4, ''));                              // a reading with no page
+    for (const id of [a1, a2, b, none]) await review(id, 'approved');
+
+    const before = await version();
+    for (const ids of [[a1, a2, b], [a1, b, none], [a1, a2, b, none]]) {
+      const res = await failure(db.as(admin, 'select admin_publish_benchmark($1::jsonb)', [j({ observation_ids: ids })]));
+      expect(res.code, String(ids)).toBe('22023');
+      expect(res.message).toContain('three different pages');
+    }
+    expect((await list('benchmarks', { category: 'food' })).total).toBe(0);
+    expect(await version()).toBe(before);
+  });
+
+  it('community figures cannot be published yet, however many readings there are', async () => {
+    const ids: number[] = [];
+    for (let n = 1; n <= 5; n++) {
+      ids.push(await addReading(reading({ subcategory: 'test_garden', label: 'Test Garden', amount: '5.00', source_slug: 'test-community',
+        source_url: `https://example.test/community/${n}`, observed_on: `2026-11-2${n}` })));
+    }
+    for (const id of ids) await review(id, 'approved', 'Fictional reading, approved for the test');
+    const res = await failure(db.as(admin, 'select admin_publish_benchmark($1::jsonb)', [j({ observation_ids: ids })]));
+    expect(res).toEqual({ code: '22023', message: 'community figures are not open yet' });
+    // One reading, with the source named outright, is refused the same way.
+    const mixed = await failure(db.as(admin, 'select admin_publish_benchmark($1::jsonb)', [j({ observation_ids: [ids[0]], source_slug: 'test-community' })]));
+    expect(mixed.message).toBe('community figures are not open yet');
+    expect((await list('benchmarks', { search: 'garden' })).total).toBe(0);
   });
 });
 
@@ -389,6 +480,20 @@ describe('visa rows and seasons', () => {
     expect((await row()).verification_status).toBe('verified');
     expect(await call<string>('admin_save_visa_info($1::jsonb)', [j(visaRow({ fee: '12.00' }))])).toBe(visa);
     expect(await row()).toMatchObject({ verification_status: 'unverified', fee: '12.00', verified_by: null });
+  });
+
+  it('a visa row is found by country, passport, visa type, conditional and start date: one live row per key', async () => {
+    const all = async () => (await list<{ id: string; entry_mode: string; is_default: boolean; visa_type: string }>('visa', { search: 'testland' })).rows;
+    // Another entry mode and the "tourist default" mark for the same key: the same row.
+    expect(await call<string>('admin_save_visa_info($1::jsonb)', [j(visaRow({ fee: '12.00', entry_mode: 'visa_on_arrival', is_default: 'true' }))])).toBe(visa);
+    expect(await all()).toEqual([expect.objectContaining({ id: visa, entry_mode: 'visa_on_arrival', is_default: true })]);
+    expect(await call<string>('admin_save_visa_info($1::jsonb)', [j(visaRow({ fee: '12.00' }))])).toBe(visa);
+    expect(await all()).toEqual([expect.objectContaining({ id: visa, entry_mode: 'e_visa', is_default: false })]);
+    // Another visa type is another row.
+    const second = await call<string>('admin_save_visa_info($1::jsonb)', [j(visaRow({ visa_type: 'Fictional business e-visa', fee: '30.00' }))]);
+    expect(second).not.toBe(visa);
+    expect((await all()).map((r) => r.visa_type).sort()).toEqual(['Fictional business e-visa', 'Fictional tourist e-visa']);
+    await db.admin(`delete from public.travel_visa_info where id = $1`, [second]);
   });
 
   it('refuses a visa row with a fee but no currency, and an unknown row', async () => {
@@ -431,14 +536,18 @@ describe('import and export', () => {
     const out = await exportRows('benchmarks');
     expect(out.columns).toEqual(['destination_slug', 'category', 'subcategory', 'label', 'travel_style', 'unit_type', 'amount_low',
       'amount_typical', 'amount_high', 'currency_code', 'occupancy', 'applies_to', 'season_from', 'season_to', 'geo_scope', 'basis',
-      'source_slug', 'source_url', 'valid_until', 'override_reason', 'internal_notes']);
-    expect(out.rows.length).toBe(3);                                       // bus (held), tower, hotel; the retired rows are left out
+      'source_slug', 'source_url', 'valid_until', 'override_reason', 'internal_notes', 'observed_on', 'source_edition',
+      'source_effective_date']);
+    expect(out.rows.length).toBe(3);                                       // bus, tower, hotel; the retired rows are left out
     for (const row of out.rows) {
       expect(Object.keys(row).sort()).toEqual([...out.columns].sort());
       expect(Object.values(row).every((v) => typeof v === 'string')).toBe(true);
     }
     expect(out.rows.find((r) => r.subcategory === 'standard_hotel')).toMatchObject({
-      amount_low: '900.00', amount_typical: '1000.00', amount_high: '1400.00', occupancy: '2', source_slug: 'test-research', source_url: '' });
+      amount_low: '900.00', amount_typical: '1000.00', amount_high: '1400.00', occupancy: '2', source_slug: 'test-research', source_url: '',
+      observed_on: '2026-11-03', source_edition: '', source_effective_date: '' });
+    expect(out.rows.find((r) => r.subcategory === 'bus')).toMatchObject({ amount_typical: '300.00',
+      override_reason: 'Fictional fare rise confirmed on the official page', observed_on: await today() });
 
     const before = await version();
     const statuses = await db.admin('select id, verification_status, observation_count from public.travel_cost_benchmarks order by id');
@@ -446,6 +555,29 @@ describe('import and export', () => {
     expect(res).toMatchObject({ ok: true, inserted: 0, updated: 0, retired: 0, unchanged: out.rows.length });
     expect(await version()).toBe(before);
     expect(await db.admin('select id, verification_status, observation_count from public.travel_cost_benchmarks order by id')).toEqual(statuses);
+    // The same file loaded by the database owner (how the data files are refreshed) changes nothing either.
+    const owner = (await db.admin<{ r: LoadResult }>('select private.travel_load($1, $2::jsonb) as r', ['benchmarks', j(out.rows)]))[0]!.r;
+    expect(owner).toMatchObject({ ok: true, inserted: 0, updated: 0, retired: 0, unchanged: out.rows.length });
+    expect(await version()).toBe(before);
+  });
+
+  it('a figure held beside a live one is not exported, and re-importing the export leaves it alone', async () => {
+    const held = await call<PutResult>('admin_save_benchmark($1::jsonb)', [j(bench({
+      subcategory: 'bus', source_url: 'https://example.test/fares/bus', amount_typical: '900.00' }))]);
+    expect(held).toMatchObject({ action: 'inserted', status: 'needs_review' });
+    const out = await exportRows('benchmarks');
+    expect(out.rows.filter((r) => r.subcategory === 'bus').map((r) => r.amount_typical)).toEqual(['300.00']);   // one row per key: the live one
+    expect(out.rows.length).toBe(3);
+    const before = await version();
+    expect(await importRows('benchmarks', out.rows)).toMatchObject({ ok: true, inserted: 0, updated: 0, retired: 0, unchanged: 3 });
+    expect((await benchmark(held.id)).status).toBe('needs_review');
+    expect(await version()).toBe(before);
+    // A research figure that is CHANGED in the file is refused in an admin import: the whole file is.
+    const changed = out.rows.map((r) => r.subcategory === 'standard_hotel' ? { ...r, amount_typical: '1001.00' } : r);
+    const refused = await importRows('benchmarks', changed);
+    expect(refused.ok).toBe(false);
+    expect(refused.errors.map((e) => e.message)).toEqual(['row 1: figures from SplitPro research are published from reviewed readings']);
+    expect(await version()).toBe(before);
   });
 
   it('every other kind of export also re-imports with no change', async () => {
@@ -461,8 +593,11 @@ describe('import and export', () => {
       city_geonames_id: '990001', popular_months: '1|11|12', tags: 'fictional|test', active: 'true', gateway_airport_iata: 'ZZT' });
     const withId = dest.rows.filter((r) => r.city_geonames_id !== '');
     expect(await importRows('destinations', withId)).toMatchObject({ ok: true, inserted: 0, updated: 0, unchanged: 1 });
-    // The rejected reading is not exported.
-    expect((await exportRows('observations')).rows.length).toBe(4);
+    // The rejected reading is not exported (tower, three hotels, four meals, five community readings).
+    const readings = await exportRows('observations');
+    expect(readings.rows.length).toBe(13);
+    expect(readings.columns.slice(-2)).toEqual(['source_edition', 'source_effective_date']);
+    expect((await exportRows('visa')).columns.at(-1)).toBe('is_default');
     expect(await sqlstate(db.as(admin, `select admin_export('rates')`))).toBe('22023');
   });
 });
@@ -472,7 +607,7 @@ describe('coverage and stale records', () => {
     expect(await coverage('testville')).toEqual({
       accommodation: 'unverified',     // published from research, nobody has verified it yet
       food: 'manual_only',
-      local_transport: 'partial',      // the only live figure is held for review
+      local_transport: 'partial',      // a verified figure, with a replacement held for review beside it
       activities: 'unverified',
       entry_levy: 'manual_only',
       visa: 'unverified',
@@ -484,9 +619,20 @@ describe('coverage and stale records', () => {
 
     // An official maximum on its own is reference only.
     const ceiling = await call<PutResult>('admin_save_benchmark($1::jsonb)', [j(bench({
-      category: 'food', subcategory: 'mid_range', unit_type: 'per_person_per_day', basis: 'ceiling',
-      amount_typical: '', amount_high: '500.00', source_url: 'https://example.test/allowance' }))]);
+      category: 'food', subcategory: 'upper_reference', unit_type: 'per_person_per_day', basis: 'ceiling',
+      amount_typical: '', amount_high: '500.00', source_url: 'https://example.test/allowance',
+      source_edition: 'Fictional allowance table, November 2026', source_effective_date: '2026-10-01', observed_on: '2026-11-20' }))]);
     expect(ceiling.status).toBe('unverified');
+    expect(await benchmark(ceiling.id)).toMatchObject({ high: 50000, typical: null, observed: '2026-11-20',
+      edition: 'Fictional allowance table, November 2026', effective: '2026-10-01' });
+    // An official maximum is only for the exact place its table names, in every style.
+    for (const extra of [{ geo_scope: 'country' }, { travel_style: 'comfort' }, { subcategory: 'mid_range' }]) {
+      const bad = await failure(db.as(admin, 'select admin_save_benchmark($1::jsonb)', [j(bench({
+        category: 'food', subcategory: 'upper_reference', unit_type: 'per_person_per_day', basis: 'ceiling',
+        amount_typical: '', amount_high: '600.00', ...extra }))]));
+      expect(bad.code, j(extra)).toBe('22023');
+      expect(bad.message, j(extra)).toContain('official maximum');
+    }
     expect((await coverage('testville')).food).toBe('partial');
 
     expect(await coverage('newtown')).toEqual({ accommodation: 'manual_only', food: 'manual_only', local_transport: 'manual_only',
@@ -498,29 +644,54 @@ describe('coverage and stale records', () => {
 
   it('lists a benchmark past its re-check target and a visa row near its end date', async () => {
     type Stale = { benchmarks: { id: string; category: string; recheck_days: number; days_overdue: number }[];
-      visa: { id: string; reasons: string[]; days_until_end: number | null; days_overdue: number }[] };
+      visa: { id: string; reasons: string[]; days_until_end: number | null; days_overdue: number }[];
+      sources: { slug: string; recheck_days: number; days_overdue: number }[] };
+    // Every page in this test was "read today", whatever the calendar says when the test runs.
+    await db.admin(`update public.travel_cost_benchmarks set observed_on = current_date where verification_status <> 'retired'`);
     const fresh = await call<Stale>('admin_stale()');
-    expect(fresh).toEqual({ benchmarks: [], visa: [] });
+    expect(fresh).toEqual({ benchmarks: [], visa: [], sources: [] });
 
-    // The tower ticket was last checked 200 days ago; tickets are re-checked every 90 days.
+    // The tower ticket is VERIFIED: its clock is the last verification, 200 days ago (tickets: every 90 days),
+    // not the day the page was first read.
     const tower = (await list<{ id: string }>('benchmarks', { category: 'activities' })).rows[0]!.id;
-    await db.admin(`update public.travel_cost_benchmarks set last_verified_at = now() - interval '200 days' where id = $1`, [tower]);
-    // The hotel figure was never verified and was created 181 days ago (target 180).
+    await db.admin(`update public.travel_cost_benchmarks set last_verified_at = now() - interval '200 days', observed_on = current_date - 400 where id = $1`, [tower]);
+    // The hotel figure is UNVERIFIED: its clock is the day the page was read, 181 days ago (target 180),
+    // whenever the row itself was created.
     const hotel = (await list<{ id: string }>('benchmarks', { category: 'accommodation' })).rows[0]!.id;
-    await db.admin(`update public.travel_cost_benchmarks set created_at = now() - interval '181 days' where id = $1`, [hotel]);
+    await db.admin(`update public.travel_cost_benchmarks set observed_on = current_date - 181 where id = $1`, [hotel]);
+    // The held bus figure was read exactly 180 days ago: on the target, not past it.
+    await db.admin(`update public.travel_cost_benchmarks set observed_on = current_date - 180
+                    where subcategory = 'bus' and verification_status = 'needs_review'`);
+    // An official maximum follows the 'ceiling' target (90 days), not its category's (accommodation: 180).
+    const ceiling = (await call<PutResult>('admin_save_benchmark($1::jsonb)', [j(bench({
+      category: 'accommodation', subcategory: 'upper_reference', unit_type: 'per_room_per_night', basis: 'ceiling',
+      amount_typical: '', amount_high: '9000.00', source_url: 'https://example.test/allowance' }))])).id;
+    await db.admin(`update public.travel_cost_benchmarks set observed_on = current_date - 95 where id = $1`, [ceiling]);
     // A visa row that ends in ten days, and one checked 45 days ago (target 30).
     const ending = await call<string>('admin_save_visa_info($1::jsonb)', [j(visaRow({
-      entry_mode: 'visa_on_arrival', valid_until: (await db.admin<{ d: string }>(`select (current_date + 10)::text as d`))[0]!.d }))]);
+      entry_mode: 'visa_on_arrival', visa_type: 'Fictional visa on arrival',
+      valid_until: (await db.admin<{ d: string }>(`select (current_date + 10)::text as d`))[0]!.d }))]);
     const old = (await list<{ id: string; entry_mode: string }>('visa')).rows.find((r) => r.entry_mode === 'e_visa')!.id;
     await db.as(admin, 'select admin_verify_visa_info($1)', [old]);
     await db.admin(`update public.travel_visa_info set last_verified_at = now() - interval '45 days' where id = $1`, [old]);
+    // A source whose licence page was last read 184 days ago (target 183); one never dated is not listed.
+    await db.admin(`update public.travel_data_sources set licence_checked_at = current_date - 184 where slug = 'test-official'`);
+    await db.admin(`update public.travel_data_sources set licence_checked_at = current_date - 183 where slug = 'test-second'`);
 
     const stale = await call<Stale>('admin_stale()');
     expect(stale.benchmarks.map((b) => [b.id, b.category, b.recheck_days, b.days_overdue])).toEqual([
-      [tower, 'activities', 90, 110], [hotel, 'accommodation', 180, 1]]);
+      [tower, 'activities', 90, 110], [ceiling, 'accommodation', 90, 5], [hotel, 'accommodation', 180, 1]]);
     expect(stale.visa).toHaveLength(2);
     expect(stale.visa.find((v) => v.id === ending)).toMatchObject({ reasons: ['ending_soon'], days_until_end: 10 });
     expect(stale.visa.find((v) => v.id === old)).toMatchObject({ reasons: ['overdue'], days_until_end: null, days_overdue: 15 });
+    expect(stale.sources).toEqual([expect.objectContaining({ slug: 'test-official', recheck_days: 183, days_overdue: 1 })]);
+
+    // A visa row is listed from 14 days before its end date, not from 15.
+    await db.admin(`update public.travel_visa_info set valid_until = current_date + 14 where id = $1`, [ending]);
+    expect((await call<Stale>('admin_stale()')).visa.map((v) => v.id)).toContain(ending);
+    await db.admin(`update public.travel_visa_info set valid_until = current_date + 15 where id = $1`, [ending]);
+    expect((await call<Stale>('admin_stale()')).visa.map((v) => v.id)).not.toContain(ending);
+    await db.admin(`update public.travel_data_sources set licence_checked_at = null where slug in ('test-official', 'test-second')`);
   });
 });
 
@@ -538,12 +709,13 @@ describe('exchange rates', () => {
     await db.as(admin, 'select admin_release_rate($1, $2)', [id, 'Cross-checked by hand (fictional)']);
     expect(await rate()).toMatchObject({ status: 'accepted', status_note: 'Cross-checked by hand (fictional)' });
     expect(Number((await rate()).rate)).toBe(1.5);
-    expect(await version()).toBe(before + 1);
+    expect(await version()).toBe(before);                                  // rates are read fresh: no data version bump
     expect(await sqlstate(db.as(admin, 'select admin_release_rate($1, $2)', [id, 'again']))).toBe('22023');
 
     await db.as(admin, 'select admin_void_rate($1, $2)', [id, 'Fictional rate withdrawn']);
     expect(await rate()).toMatchObject({ status: 'voided', status_note: 'Fictional rate withdrawn' });
     expect(Number((await rate()).rate)).toBe(1.5);
+    expect(await version()).toBe(before);                                  // voiding an accepted rate does not bump it either
     expect(await sqlstate(db.as(admin, 'select admin_void_rate($1, $2)', [id, 'again']))).toBe('22023');
     expect(await sqlstate(db.as(admin, 'select admin_release_rate($1, $2)', [id, 'undo']))).toBe('22023');
     expect(await sqlstate(db.as(admin, 'select admin_void_rate($1, $2)', [999999, 'missing']))).toBe('P0002');
@@ -587,7 +759,7 @@ describe('lists', () => {
       expect(res.rows.length, kind).toBe(Math.min(res.total, 100));
       expect((await list(kind, {}, 2)).rows.length, kind).toBe(Math.max(0, Math.min(res.total - 100, 100)));
     }
-    expect((await list('benchmarks', { status: 'retired' })).total).toBe(2);     // metro, and the replaced bus fare
+    expect((await list('benchmarks', { status: 'retired' })).total).toBe(2);     // metro, and the bus fare that was replaced on verification
     expect((await list('benchmarks', { search: 'no such thing' })).total).toBe(0);
   });
 

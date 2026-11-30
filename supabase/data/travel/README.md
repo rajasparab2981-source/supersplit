@@ -40,8 +40,8 @@ prints a report and runs checks. The CSVs hold no date, so a second run against 
 files. To move to a newer CLDR release, change `CLDR_TAG` in the script, run it, read the report, and update this
 section and `THIRD_PARTY_NOTICES.md`.
 
-**The script currently exits with code 1** because one check fails: see "Known difference" below. The files are
-still written.
+The script exits with code 0 when every check passes. Its expectation for IDR is CLDR's value (0): see "Minor units
+follow CLDR" below.
 
 ### Rules
 
@@ -69,15 +69,19 @@ still written.
 - `symbol`: CLDR's narrow symbol where one exists, otherwise its standard symbol. For 53 currencies CLDR's standard
   symbol is simply the code itself (for example `AED`), and that is what the file holds.
 
-### Known difference from what the plan expected
+### Minor units follow CLDR
 
-**IDR (Indonesian rupiah) has `minor_exponent` 0 in CLDR 49; the plan expected 2.** The file holds CLDR's value. It
-was not changed by hand, and the script's check for it fails on purpose until someone decides.
+**Decision (30 November 2026): `minor_exponent` follows CLDR as generated.** CLDR's `_digits` is the number of
+decimals in practical use, which is not always the ISO 4217 figure. IDR (Indonesian rupiah) has 0 decimals in CLDR 49
+where ISO 4217 says 2; the file holds CLDR's value, and the script and the tests expect 0. In this release CLDR also
+gives 0 where ISO 4217 gives 2 for AFN, ALL, COP, HUF, IQD, IRR, KPW, LAK, LBP, MGA, MMK, SOS, SYP and YER. (This list
+was compared from memory of ISO 4217, not from an ISO file; check it before relying on it.) The other fifteen
+expected currencies and all fifteen expected countries matched.
 
-This is one case of a wider point: CLDR's `_digits` is the number of decimals in practical use, not the ISO 4217
-figure. In this release CLDR gives 0 where ISO 4217 gives 2 for AFN, ALL, COP, HUF, IDR, IQD, IRR, KPW, LAK, LBP,
-MGA, MMK, SOS, SYP and YER. (This list was compared from memory of ISO 4217, not from an ISO file; check it before
-relying on it.) The other fifteen expected currencies and all fifteen expected countries matched.
+The only requirement is consistency: every stored amount in a currency uses that currency's `minor_exponent`.
+Amounts are always typed, imported and exported as ordinary decimals ("150000" or "3000.50") and converted by the
+database, so the choice only affects how a number is stored, never what anyone types or reads. The loader refuses
+to change a currency's `minor_exponent` once amounts are stored in it.
 
 ### Overrides (SplitPro's own, not CLDR data)
 

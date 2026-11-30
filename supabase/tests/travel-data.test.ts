@@ -38,9 +38,12 @@ const COUNTRIES: Record<string, string> = {
   IN: 'INR', TH: 'THB', ID: 'IDR', AE: 'AED', SG: 'SGD', MY: 'MYR', VN: 'VND', LK: 'LKR', NP: 'NPR',
   GB: 'GBP', FR: 'EUR', JP: 'JPY', MV: 'MVR', HK: 'HKD', TR: 'TRY',
 };
-/** ISO 4217 decimals for the sixteen currencies the first destinations need. */
+/**
+ * Decimals for the sixteen currencies the first destinations need, as Unicode CLDR gives them
+ * (the digits in practical use). They match ISO 4217 except IDR: CLDR 0, ISO 2.
+ */
 const MINOR_UNITS: Record<string, number> = {
-  INR: 2, THB: 2, IDR: 2, AED: 2, SGD: 2, MYR: 2, VND: 0, LKR: 2, NPR: 2, GBP: 2, EUR: 2, JPY: 0, MVR: 2, HKD: 2, TRY: 2, USD: 2,
+  INR: 2, THB: 2, IDR: 0, AED: 2, SGD: 2, MYR: 2, VND: 0, LKR: 2, NPR: 2, GBP: 2, EUR: 2, JPY: 0, MVR: 2, HKD: 2, TRY: 2, USD: 2,
 };
 const NOT_USABLE = ['numbeo', 'open-meteo-free-api', 'nager-date-hosted-api'];
 
@@ -281,6 +284,7 @@ describe('the generated SQL file and the staging smoke checks', () => {
       'estimate saved and readable by its owner',
       'estimate becomes a trip: lines + 10% buffer = budget',
       'server labels the lines: stored figure = cost_database, typed figure = user',
+      'server writes the provenance of the stored figure only',
       'forged cost_database label is stored as user',
       'contributions are refused while switched off',
       'ordinary user is not an app admin',
@@ -291,7 +295,7 @@ describe('the generated SQL file and the staging smoke checks', () => {
       'signed-out visitor refused by every travel function',
       'no http or net function in an API schema',
     ]) expect(names, name).toContain(name);
-    expect(checks.length).toBe(41);
+    expect(checks.length).toBe(42);
 
     // Rolled back: no fixture, no test user, no admin survives.
     expect(await count(db, 'auth.users')).toBe(before.users);
@@ -302,6 +306,23 @@ describe('the generated SQL file and the staging smoke checks', () => {
     expect(await count(db, 'exchange_rates')).toBe(0);
     expect(await count(db, 'travel_estimates')).toBe(0);
     expect(await count(db, 'trips')).toBe(0);
+  });
+
+  it('the header names of the load script are the ones the database exports and the loader accepts', async () => {
+    const admin = await db.createUser('Asha');
+    await db.admin('insert into private.app_admins (user_id) values ($1)', [admin]);
+    for (const k of KINDS as { kind: string; columns: string[] }[]) {
+      const out = (await db.as<{ r: { columns: string[] } }>(admin, 'select admin_export($1) as r', [k.kind]))[0]!.r;
+      expect(out.columns, k.kind).toEqual(k.columns);
+      // A row that names every header is not refused for an unknown column (it is refused for being empty).
+      const report = await load(db, k.kind, [Object.fromEntries(k.columns.map((c) => [c, '']))]);
+      expect(report.errors.map((e) => e.message).join(' '), k.kind).not.toContain('unknown column');
+    }
+    expect((KINDS as { kind: string; columns: string[] }[]).find((k) => k.kind === 'benchmarks')!.columns.slice(-3))
+      .toEqual(['observed_on', 'source_edition', 'source_effective_date']);
+    await db.admin('delete from private.app_admins');
+    await db.admin('delete from auth.users where id = $1', [admin]);
+    await db.admin(`delete from travel_refresh_logs where status = 'failed'`);
   });
 
   it('the smoke file lists every travel function that exists, so a new one cannot be forgotten', async () => {

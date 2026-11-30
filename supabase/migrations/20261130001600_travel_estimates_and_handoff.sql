@@ -4,23 +4,33 @@
 -- What this adds:
 --   * A fourth honest label for a planned budget line: 'cost_database'
 --     ("this figure came from SplitPro's cost database"). Only the server can
---     set it, and only when the line's price really matches a stored benchmark
---     converted at a stored exchange rate. A price somebody typed is 'user'.
---   * save_budget_item is re-created with one change: a caller can never set
---     the 'cost_database' label, and a line loses it when its price changes.
---     The request is quietly corrected, never refused, because the app that is
---     live today sends the label back unchanged when a line is edited.
+--     set it, and only when the line's price really matches a figure that is
+--     served today (a benchmark of the estimate's destination, or a verified
+--     and current visa row) converted at an accepted exchange rate no more
+--     than 30 days old. A price somebody typed is 'user'.
+--   * A new, nullable, server-written column on budget lines: provenance
+--     (source name, status, "as of" date, original amount, rate and its date).
+--     Only create_trip_from_estimate writes it. The user's own notes field is
+--     never touched by the hand-off. The column is additive: the app that is
+--     live today reads the table with "select *" and ignores a column it does
+--     not know.
+--   * save_budget_item is re-created with two changes: a caller can never set
+--     the 'cost_database' label or the provenance, and an estimator line loses
+--     both the moment its price changes. The request is quietly corrected,
+--     never refused, because the app that is live today sends the label back
+--     unchanged when a line is edited.
 --   * save_travel_estimate / delete_travel_estimate: a user's own saved
 --     estimates (Premium; at most 30 per user; inputs rebuilt field by field).
 --   * create_trip_from_estimate: turns one saved estimate into a normal trip
 --     with planned budget lines in a single all-or-nothing call that is safe
 --     to retry. It writes planned lines only; nothing is written to expenses.
 --   * submit_travel_contribution / delete_travel_contribution: the foundation
---     for opt-in contributions. Both refuse while travel_meta.contributions_enabled
---     is false, which is how this ships.
+--     for opt-in contributions. Submitting is refused while
+--     travel_meta.contributions_enabled is false, which is how this ships.
+--     Deleting your own contribution always works, whatever the switch says.
 --
 -- See docs/travel-cost-intelligence/03-architecture-and-plan.md, sections 4.4,
--- 4.5, 5.5, 11 and 12.
+-- 4.5, 5.5, 11, 12 and 19 (section 19 applies where they differ).
 -- ============================================================
 
 -- ---------- The new label for budget lines ----------
@@ -31,7 +41,13 @@ alter table public.trip_budget_items
   add constraint trip_budget_items_source_check
     check (source in ('user', 'personal_history', 'group_history', 'cost_database'));
 
--- ---------- Budget lines (re-created; one change, marked below) ----------
+-- Where an estimator line's number came from, written by the server only
+-- (create_trip_from_estimate) and cleared the moment the line's price changes.
+-- Read-only for users: no function takes it from a request.
+alter table public.trip_budget_items
+  add column provenance text check (provenance is null or char_length(provenance) <= 300);
+
+-- ---------- Budget lines (re-created; two changes, marked below) ----------
 -- p: { id?, trip_id, section, label, day_date?, unit_price_minor, quantity?, people?, days?, notes?,
 --      booking_status?, paid?, split_members?: [member ids], shares?: { member_id: minor }, source?, status? }
 -- Creates the line, or updates it when `id` already exists (safe to retry).
@@ -97,11 +113,21 @@ begin
       booking_status = excluded.booking_status, paid = excluded.paid, split_members = excluded.split_members,
       shares = excluded.shares,
       -- CHANGED: an estimator line keeps its label only while its unit price is
-      -- untouched and the caller is not asking for a different label.
+      -- untouched and the caller is not asking for a different label. Once its
+      -- price changes it is the user's own figure, whatever label is sent.
       source = case when trip_budget_items.source = 'cost_database'
                      and trip_budget_items.unit_price_minor = excluded.unit_price_minor
                      and coalesce(p ->> 'source', 'cost_database') = 'cost_database'
-                    then 'cost_database' else excluded.source end,
+                    then 'cost_database'
+                    when trip_budget_items.source = 'cost_database'
+                     and trip_budget_items.unit_price_minor <> excluded.unit_price_minor
+                    then 'user'
+                    else excluded.source end,
+      -- CHANGED: the provenance is never taken from the request (the insert
+      -- above does not name the column). It is kept as it is, and cleared when
+      -- the price changes.
+      provenance = case when trip_budget_items.unit_price_minor = excluded.unit_price_minor
+                        then trip_budget_items.provenance end,
       status = excluded.status, deleted_at = null;
   exception
     when check_violation or not_null_violation then
@@ -195,6 +221,8 @@ $$;
 -- p: { id? (client uuid), destination_id?, name?, inputs, result, chosen_style?, total_inr_minor?, data_version? }
 -- The row always belongs to the caller. `inputs` is rebuilt from a fixed list
 -- of typed fields, so nothing else can be stored in it.
+-- Once an estimate has become a trip (trip_id is set) saving it again no
+-- longer changes total_inr_minor: the trip owns that figure.
 create or replace function public.save_travel_estimate(p jsonb) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -307,7 +335,9 @@ begin
     values (eid, uid, dest, nm, ins, res, style, total, dver::int)
     on conflict (id) do update set
       destination_id = excluded.destination_id, name = excluded.name, inputs = excluded.inputs, result = excluded.result,
-      chosen_style = excluded.chosen_style, total_inr_minor = excluded.total_inr_minor, data_version = excluded.data_version
+      chosen_style = excluded.chosen_style,
+      total_inr_minor = case when e.trip_id is not null then e.total_inr_minor else excluded.total_inr_minor end,
+      data_version = excluded.data_version
     where e.user_id = uid;
     if not found then raise exception 'Estimate not found' using errcode = 'P0002'; end if;
   exception
@@ -337,16 +367,40 @@ $$;
 --      trip: { name, emoji?, destination?, start_location?, start_date?, end_date?, adults?, children?,
 --              travel_style? ('budget' | 'comfort' | 'luxury'), buffer_pct? (whole number, default 10) },
 --      partial? (boolean),
---      lines: [{ id? (client uuid), section, label, unit_price_minor, quantity?, people?, days?, benchmark_id?, rate_id? }] }
+--      lines: [{ id? (client uuid), section, label, unit_price_minor, quantity? (a WHOLE number), people?, days?,
+--                benchmark_id? OR visa_id?, rate_id? }] }
 -- Returns { trip_id, group_id, budget_minor, lines } where `lines` is the number of planned lines.
 --
--- The label ('cost_database' or 'user') and the note of every line are decided
--- here, from stored data. Neither is ever read from the request.
+-- The label ('cost_database' or 'user') and the provenance of every line are
+-- decided here, from stored data. Neither is ever read from the request, and
+-- the line's notes are left empty for the user.
+--
+-- A line is 'cost_database' only when ALL of this holds; otherwise it is 'user':
+--   * it cites a benchmark that is served today (verified or unverified), is
+--     not past valid_until, is not an official maximum (ceiling) and belongs
+--     to the estimate's destination;
+--     OR it cites a visa row that is verified, was verified within the last 60
+--     days, is not past valid_until, belongs to the country of the estimate's
+--     destination and has a fee (the figure is fee + processing + other)
+--   * for an amount that is not in rupees, it cites an exchange rate that is
+--     accepted, is for that currency, and is dated today (UTC) or up to 30 days back
+--   * its rupee unit price is within one paisa of that figure
+-- Provenance: "<source name>; <verified|unverified>[; from price]; as of <Mon YYYY>;
+--              <original amount> <CUR>[ at <rate> on <rate date>]"
+-- ("as of" is the benchmark's observed_on, or the visa row's last verification).
+--
+-- Retry: the estimate's own linked trip is returned, with nothing written, when
+-- the trip and its group are not deleted and the caller is still a member. If
+-- that trip or its group was deleted, the link is cleared and a new trip is
+-- created. A trip_id that already exists and is not this estimate's trip is refused.
 create or replace function public.create_trip_from_estimate(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid;
   est public.travel_estimates;
+  est_country text;
+  -- Rates are dated in UTC, like travel_rates_latest() serves them.
+  rate_today date := (now() at time zone 'utc')::date;
   old_trip public.trips;
   tid uuid;
   gid uuid;
@@ -373,14 +427,23 @@ declare
   dys bigint;
   line_est numeric;
   bid uuid;
+  vid uuid;
   rid bigint;
   b public.travel_cost_benchmarks;
+  v public.travel_visa_info;
   r public.exchange_rates;
   expo int;
   expected numeric;
   src text;
-  note text;
+  prov text;
   src_name text;
+  -- the stored figure a line cites
+  fig_amount bigint;
+  fig_currency text;
+  fig_source uuid;
+  fig_status text;
+  fig_as_of date;
+  fig_from boolean;
   -- totals
   n_lines int := 0;
   planned numeric := 0;
@@ -403,23 +466,27 @@ begin
   tid := private.travel_est_uuid(p -> 'trip_id', 'Trip id');
   if tid is null then raise exception 'Trip id is required' using errcode = '22023'; end if;
 
-  -- 3. Safe to retry: an estimate that already became a trip, or a trip id that
-  --    already exists, returns that trip and writes nothing.
+  -- 3. Safe to retry: an estimate that already became a trip returns that trip
+  --    and writes nothing, as long as the trip and its group still exist and
+  --    the caller is still in the group. If either was deleted, the estimate
+  --    is free again: the link is cleared and a new trip is made below.
   if est.trip_id is not null then
-    select * into old_trip from public.trips t where t.id = est.trip_id and t.deleted_at is null;
-  end if;
-  if old_trip.id is null then
-    select * into old_trip from public.trips t where t.id = tid;
-    if old_trip.id is not null and old_trip.deleted_at is not null then
-      perform private.require_member(old_trip.group_id);
-      raise exception 'That trip was deleted. Start the hand-off again.' using errcode = 'P0002';
+    select * into old_trip from public.trips t where t.id = est.trip_id;
+    if old_trip.id is not null then
+      if old_trip.deleted_at is null
+         and exists (select 1 from public.groups g where g.id = old_trip.group_id and g.deleted_at is null) then
+        perform private.require_member(old_trip.group_id);   -- 42501 for someone who has left the group
+        return jsonb_build_object(
+          'trip_id', old_trip.id, 'group_id', old_trip.group_id, 'budget_minor', old_trip.budget_minor,
+          'lines', (select count(*) from public.trip_budget_items i where i.trip_id = old_trip.id and i.deleted_at is null));
+      end if;
+      update public.travel_estimates e set trip_id = null where e.id = est.id;
+      est.trip_id := null;
     end if;
   end if;
-  if old_trip.id is not null then
-    perform private.require_member(old_trip.group_id);
-    return jsonb_build_object(
-      'trip_id', old_trip.id, 'group_id', old_trip.group_id, 'budget_minor', old_trip.budget_minor,
-      'lines', (select count(*) from public.trip_budget_items i where i.trip_id = old_trip.id and i.deleted_at is null));
+  -- Any other trip id that already exists (deleted or not) is somebody's trip, not a retry.
+  if exists (select 1 from public.trips t where t.id = tid) then
+    raise exception 'That trip id is already in use. Start the hand-off again.' using errcode = '22023';
   end if;
 
   -- 4. Everything is checked before anything is written.
@@ -515,6 +582,11 @@ begin
       raise exception 'Some trip details are not valid (check the dates, traveller numbers and percentages)' using errcode = '22023';
   end;
 
+  -- The country a visa line must belong to.
+  select ci.country_code into est_country
+  from public.travel_destinations d join public.travel_cities ci on ci.id = d.city_id
+  where d.id = est.destination_id;
+
   -- 7. The planned lines.
   for ln, ord in select l.v, l.n from jsonb_array_elements(p -> 'lines') with ordinality as l(v, n) order by l.n loop
     if jsonb_typeof(ln) <> 'object' then
@@ -532,27 +604,22 @@ begin
     if unit is null then raise exception 'Budget line % needs a price', ord using errcode = '22023'; end if;
     ppl := coalesce(private.travel_est_int(ln -> 'people', 'People', 1, 500), 1);
     dys := coalesce(private.travel_est_int(ln -> 'days', 'Days', 1, 366), 1);
-    qty := 1;
-    if ln -> 'quantity' is not null and jsonb_typeof(ln -> 'quantity') <> 'null' then
-      if jsonb_typeof(ln -> 'quantity') <> 'number' then
-        raise exception 'Quantity must be a number' using errcode = '22023';
-      end if;
-      begin
-        qty := (ln ->> 'quantity')::numeric;
-      exception when numeric_value_out_of_range or invalid_text_representation then
-        raise exception 'Quantity is not a valid number' using errcode = '22023';
-      end;
-      if qty <= 0 or qty > 100000 or qty <> round(qty, 2) then
-        raise exception 'Quantity must be more than 0, at most 100000, with up to two decimals' using errcode = '22023';
-      end if;
-    end if;
-    line_est := round(unit * qty * ppl * dys);
+    -- Whole numbers only, so the browser and the database can never round a line differently.
+    qty := coalesce(private.travel_est_int(ln -> 'quantity', 'Quantity', 1, 100000), 1);
+    line_est := unit * qty * ppl * dys;
     if line_est > 100000000000 then raise exception 'That amount is too large' using errcode = '22023'; end if;
 
     -- Where the number came from. Decided from stored data only.
     src := 'user';
-    note := null;
+    prov := null;
+    b := null; v := null; r := null;
+    fig_amount := null; fig_currency := null; fig_source := null; fig_status := null; fig_as_of := null; fig_from := false;
+    expected := null;
     bid := private.travel_est_uuid(ln -> 'benchmark_id', 'Benchmark');
+    vid := private.travel_est_uuid(ln -> 'visa_id', 'Visa row');
+    if bid is not null and vid is not null then
+      raise exception 'Budget line % cites both a benchmark and a visa row; it can cite one', ord using errcode = '22023';
+    end if;
     rid := null;
     if ln -> 'rate_id' is not null and jsonb_typeof(ln -> 'rate_id') <> 'null' then
       if jsonb_typeof(ln -> 'rate_id') = 'string' and (ln ->> 'rate_id') ~ '^[0-9]{1,18}$' then
@@ -561,46 +628,68 @@ begin
         rid := private.travel_est_int(ln -> 'rate_id', 'Exchange rate', 1, 9223372036854775807);
       end if;
     end if;
+
     if bid is not null then
-      b := null;
-      r := null;
-      expected := null;
-      select * into b from public.travel_cost_benchmarks cb where cb.id = bid;
-      if b.id is not null and b.basis <> 'ceiling' and b.amount_typical_minor is not null then
-        if b.currency_code = 'INR' then
-          expected := b.amount_typical_minor;
-        elsif rid is not null then
-          select * into r from public.exchange_rates x
-            where x.id = rid and x.quote = b.currency_code and x.base = 'INR' and x.status = 'accepted';
-          if r.id is not null then
-            select c.minor_exponent into expo from public.currencies c where c.code = b.currency_code;
-            -- Plan section 5.5: unit price in paise = amount x 10^(2 - exponent) / rate, rounded once.
-            expected := round(b.amount_typical_minor::numeric * power(10::numeric, 2 - expo) / r.rate);
-          end if;
+      -- A figure users are served today, for this estimate's destination, and not an official maximum.
+      select * into b from public.travel_cost_benchmarks cb
+        where cb.id = bid
+          and cb.verification_status in ('verified', 'unverified')
+          and (cb.valid_until is null or cb.valid_until >= current_date)
+          and cb.basis <> 'ceiling' and cb.amount_typical_minor is not null
+          and cb.destination_id = est.destination_id;
+      if b.id is not null then
+        fig_amount := b.amount_typical_minor; fig_currency := b.currency_code; fig_source := b.source_id;
+        fig_status := b.verification_status; fig_as_of := b.observed_on; fig_from := (b.basis = 'from_price');
+      end if;
+    elsif vid is not null then
+      -- A visa row whose fee users are shown today: verified, checked within 60 days, current, for this country.
+      select * into v from public.travel_visa_info vi
+        where vi.id = vid
+          and vi.verification_status = 'verified'
+          and vi.last_verified_at >= now() - interval '60 days'
+          and (vi.valid_until is null or vi.valid_until >= current_date)
+          and vi.destination_country = est_country
+          and vi.fee_minor is not null and vi.fee_currency is not null;
+      if v.id is not null then
+        fig_amount := v.fee_minor + coalesce(v.processing_fee_minor, 0) + coalesce(v.other_mandatory_fee_minor, 0);
+        fig_currency := v.fee_currency; fig_source := v.source_id;
+        fig_status := 'verified'; fig_as_of := (v.last_verified_at at time zone 'UTC')::date;
+      end if;
+    end if;
+
+    if fig_amount is not null then
+      select c.minor_exponent into expo from public.currencies c where c.code = fig_currency;
+      if fig_currency = 'INR' then
+        expected := fig_amount;     -- a rupee figure needs no rate
+      elsif rid is not null then
+        select * into r from public.exchange_rates x
+          where x.id = rid and x.quote = fig_currency and x.base = 'INR' and x.status = 'accepted'
+            and x.rate_date >= rate_today - 30 and x.rate_date <= rate_today;
+        if r.id is not null then
+          -- Plan section 5.5: unit price in paise = amount x 10^(2 - exponent) / rate, rounded once.
+          expected := round(fig_amount::numeric * power(10::numeric, 2 - expo) / r.rate);
         end if;
-        if expected is not null and abs(unit - expected) <= 1 then
-          src := 'cost_database';
-          select coalesce(nullif(btrim(s.name), ''), 'Source') into src_name from public.travel_data_sources s where s.id = b.source_id;
-          select c.minor_exponent into expo from public.currencies c where c.code = b.currency_code;
-          note := left(coalesce(src_name, 'Source'), 120) || ': '
-            || case when b.basis = 'from_price' then 'from ' else '' end
-            || b.currency_code || ' ' || round(b.amount_typical_minor::numeric / power(10::numeric, expo), expo)::text
-            || case when r.id is not null
-                 then ' at ' || trim_scale(r.rate)::text || ' ' || b.currency_code || ' per INR (rate of '
-                      || to_char(r.rate_date, 'YYYY-MM-DD') || ')'
-                 else '' end
-            || ', as of ' || to_char(coalesce(b.last_verified_at, b.created_at) at time zone 'UTC', 'YYYY-MM-DD')
-            || case when b.verification_status <> 'verified' then ', unverified' else '' end;
-          note := left(note, 300);
-        end if;
+      end if;
+      if expected is not null and abs(unit - expected) <= 1 then
+        src := 'cost_database';
+        select coalesce(nullif(btrim(s.name), ''), 'Source') into src_name from public.travel_data_sources s where s.id = fig_source;
+        prov := left(coalesce(src_name, 'Source'), 120) || '; ' || fig_status
+          || case when fig_from then '; from price' else '' end
+          || '; as of ' || to_char(fig_as_of, 'Mon YYYY')
+          || '; ' || round(fig_amount::numeric / power(10::numeric, expo), expo)::text || ' ' || fig_currency
+          || case when r.id is not null
+               then ' at ' || trim_scale(r.rate)::text || ' on ' || to_char(r.rate_date, 'YYYY-MM-DD')
+               else '' end;
+        prov := left(prov, 300);
       end if;
     end if;
 
     begin
+      -- notes is left empty: that field belongs to the user.
       insert into public.trip_budget_items (id, trip_id, group_id, section, label, unit_price_minor, quantity,
-        people, days, estimated_minor, notes, source, status, created_by)
+        people, days, estimated_minor, provenance, source, status, created_by)
       values (lid, tid, gid, ln ->> 'section', private.clean_text(ln ->> 'label', 'Name', 80), unit, qty,
-        ppl::int, dys::int, line_est::bigint, note, src, 'accepted', uid);
+        ppl::int, dys::int, line_est::bigint, prov, src, 'accepted', uid);
     exception
       when unique_violation then
         raise exception 'Budget line % uses an id that is already taken', ord using errcode = '22023';
@@ -628,6 +717,7 @@ $$;
 -- p: { trip_id, destination_id, travel_month ('YYYY-MM'), travel_style, travellers, days, rooms?, nights?,
 --      accommodation_minor?, food_minor?, local_transport_minor?, activities_minor?, consent_version }
 -- One per user per trip: sending again replaces the first and returns its id.
+-- Only SUBMITTING is gated by the switch and the consent version.
 create or replace function public.submit_travel_contribution(p jsonb) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -698,14 +788,12 @@ begin
 end;
 $$;
 
+-- A user can always delete their own contribution, whatever the switch says.
 create or replace function public.delete_travel_contribution(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid;
 begin
   uid := private.require_user();
-  if (select m.contributions_enabled from public.travel_meta m where m.id) is not true then
-    raise exception 'Contributions are not open yet' using errcode = '42501';
-  end if;
   delete from public.travel_contributions c where c.id = p_id and c.user_id = uid;
   if not found then raise exception 'Contribution not found' using errcode = 'P0002'; end if;
 end;
