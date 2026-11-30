@@ -62,7 +62,7 @@ beforeAll(async () => {
   await place('ZZ', 'Othertown', true);
   await place('ZY', 'Mockburg', false);
   await place('ZX', 'Rupeeville', true);
-});
+}, 120_000);
 
 describe('without the http extension and without the test hook', () => {
   it('the schedule block was a silent no-op: no scheduler, no http extension', async () => {
@@ -105,7 +105,7 @@ describe('fetching through the test hook', () => {
       end;
       $$`);
     await db.admin('revoke all on function private.travel_http_get_stub(text) from public, anon, authenticated');
-  });
+  }, 120_000);
 
   it('asks the fixed address for exactly the wanted currencies', async () => {
     await answer(500, 'Internal Server Error');

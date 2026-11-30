@@ -119,7 +119,8 @@ create or replace function private.travel_bump_version() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare v integer;
 begin
-  update public.travel_meta set data_version = data_version + 1 returning data_version into v;
+  -- "where id": the hosted database refuses an UPDATE with no WHERE clause for signed-in callers.
+  update public.travel_meta set data_version = data_version + 1 where id returning data_version into v;
   return v;
 end;
 $$;

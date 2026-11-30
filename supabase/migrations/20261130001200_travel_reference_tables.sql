@@ -622,7 +622,7 @@ begin
     update public.travel_seasonal_data set mean_temp_c = null, rainfall_mm = null, climate_source_id = null
       where climate_source_id = new.id;
     delete from public.travel_public_holidays where source_id = new.id;
-    update public.travel_meta set data_version = data_version + 1;
+    update public.travel_meta set data_version = data_version + 1 where id;   -- hosted database refuses an UPDATE with no WHERE
   end if;
   return new;
 end;
