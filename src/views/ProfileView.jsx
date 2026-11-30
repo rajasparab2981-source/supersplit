@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { DB } from '../db/db';
 import { getThemeChoice, setThemeChoice } from '../lib/theme';
+import { isAppAdmin } from '../travel/data';
 import { isValidVpa } from '../lib/upi';
 import { Li } from '../ui/LineIcons';
 import { Avatar } from '../ui/primitives';
 
 /** Account, plan, your details, appearance and legal links. */
-export function ProfileView({ plan, toast, onOpenPlan }) {
+export function ProfileView({ plan, toast, onOpenPlan, onOpenAdmin = null }) {
   const user = DB.getUser();
   const profile = DB.getProfile();
   const [name, setName] = useState(profile?.display_name || '');
@@ -14,6 +15,13 @@ export function ProfileView({ plan, toast, onOpenPlan }) {
   const [busy, setBusy] = useState(false);
   const [theme, setTheme] = useState(getThemeChoice);
   const pickTheme = (t) => { setThemeChoice(t); setTheme(t); };
+  // The cost data area is offered only to an app administrator: hidden until the check says yes.
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    isAppAdmin().then((yes) => { if (live) setAdmin(yes); });
+    return () => { live = false; };
+  }, []);
 
   // Fill in once the profile arrives; don't overwrite what the person is typing.
   useEffect(() => {
@@ -95,6 +103,15 @@ export function ProfileView({ plan, toast, onOpenPlan }) {
           <span className="list-main"><span className="list-title">Terms of Use</span></span>
           <span className="gcard-chev"><Li.Chevron size={18} /></span>
         </a>
+        {admin && onOpenAdmin && (
+          <button type="button" className="list-row" onClick={onOpenAdmin}>
+            <span className="list-main">
+              <span className="list-title">Cost data (admin)</span>
+              <span className="list-sub">Manage the travel cost figures</span>
+            </span>
+            <span className="gcard-chev"><Li.Chevron size={18} /></span>
+          </button>
+        )}
         <a className="list-row" href="mailto:splitpro.app@gmail.com?subject=SplitPro%20account%20deletion">
           <span className="list-main">
             <span className="list-title">Request account deletion</span>

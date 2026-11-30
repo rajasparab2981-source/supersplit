@@ -31,6 +31,8 @@ import { TripsView } from './views/TripsView';
 import { GroupView } from './views/GroupView';
 import { GroupsView } from './views/GroupsView';
 import { TripView } from './views/TripView';
+import { AdminView } from './travel/admin/AdminView';
+import { ErrorBoundary } from './travel/ErrorBoundary';
 
 const JOIN_KEY = 'splitpro_pending_join';
 
@@ -336,7 +338,7 @@ export function App() {
   const goHome = () => setView({ name: 'home' });
   const plan = DB.getPlan();
   const openPremium = () => { setView({ name: 'premium', from: view.name }); window.scrollTo(0, 0); };
-  const activeTab = view.name === 'analytics' ? 'home' : view.name === 'premium' ? 'profile' : view.name === 'settlements' ? (view.groupId ? 'groups' : 'home') : TAB_TITLES[view.name] ? view.name : view.name === 'planner' || view.from === 'planner' ? 'trips' : (view.from || 'groups');
+  const activeTab = view.name === 'analytics' ? 'home' : view.name === 'premium' || view.name === 'admin' ? 'profile' : view.name === 'settlements' ? (view.groupId ? 'groups' : 'home') : TAB_TITLES[view.name] ? view.name : view.name === 'planner' || view.from === 'planner' ? 'trips' : (view.from || 'groups');
   const openPlanner = (groupId, tripId) => setView({ name: 'planner', groupId, tripId });
   const plannedTotals = {};
   for (const t of (snap.trips || [])) {
@@ -402,6 +404,7 @@ export function App() {
   else if (TAB_TITLES[view.name])  headerProps = { ...baseHeader, title: TAB_TITLES[view.name], subtitle: null };
   else if (view.name === 'group')  headerProps = { ...baseHeader, title: currentGroup?.name || 'Group', subtitle: null, onBack: () => setView({ name: 'groups' }) };
   else if (view.name === 'planner') headerProps = { ...baseHeader, title: currentTrip?.name || 'Trip', subtitle: 'Trip plan', onBack: () => setView({ name: 'trips' }) };
+  else if (view.name === 'admin')  headerProps = { ...baseHeader, title: 'Cost data', subtitle: null, onBack: () => setView({ name: 'profile' }) };
   else                              headerProps = { ...baseHeader, title: currentTrip?.name || 'Trip', subtitle: currentGroup?.name, onBack: () => setView(
     view.from === 'planner' ? { name: 'planner', groupId: currentGroup.id, tripId: currentTrip.id }
       : view.from && view.from !== 'groups' ? { name: view.from } : { name: 'group', groupId: currentGroup.id }) };
@@ -448,7 +451,8 @@ export function App() {
           <AnalyticsView expenses={snap.expenses || []} selfMap={selfMap} groups={groups} trips={snap.trips || []}
             groupSummaries={groupSummaries} premium={DB.isPremium()} toast={toast} onOpenPlan={openPremium} />
         )}
-        {view.name === 'profile' && <ProfileView plan={plan} toast={toast} onOpenPlan={openPremium} />}
+        {view.name === 'profile' && <ProfileView plan={plan} toast={toast} onOpenPlan={openPremium} onOpenAdmin={() => { setView({ name: 'admin' }); window.scrollTo(0, 0); }} />}
+        {view.name === 'admin' && <ErrorBoundary onBack={() => setView({ name: 'profile' })}><AdminView toast={toast} /></ErrorBoundary>}
         {view.name === 'premium' && <PremiumView plan={plan} />}
         {view.name === 'groups' && (
           <GroupsView
