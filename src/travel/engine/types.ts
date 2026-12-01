@@ -142,6 +142,12 @@ export interface LineOverride {
   notNeeded?: boolean;
   /** Apply this edit to all three styles, not just the one edited. */
   allStyles?: boolean;
+  /**
+   * The user's own whole numbers for the line (quantity, people, days). Each
+   * replaces the engine's number for that part only and leaves the unit price
+   * alone. They are ignored with a fixed total or "not needed".
+   */
+  quantity?: number | null; people?: number | null; days?: number | null;
 }
 
 export interface EstimateRequest {

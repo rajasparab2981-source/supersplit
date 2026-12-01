@@ -212,8 +212,21 @@ function benchmarkLines(ctx: Ctx, style: TravelStyle, spec: LineSpec, category: 
 }
 
 // ---------- Overrides (plan 5.8) ----------
-const isActive = (o: LineOverride | null | undefined): o is LineOverride =>
-  !!o && (o.notNeeded === true || figure(o.fixedTotalMinor) != null || figure(o.unitMinor) != null);
+/** The largest whole numbers a planned line can hold (the hand-off function's own limits). */
+export const OVERRIDE_LIMITS = { quantity: 100_000, people: 500, days: 366 } as const;
+
+/** A typed whole number from 1 to `max`, or nothing. */
+const wholeNumber = (v: number | null | undefined, max: number): number | null =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : null;
+
+const hasQuantities = (o: LineOverride): boolean =>
+  wholeNumber(o.quantity, OVERRIDE_LIMITS.quantity) != null || wholeNumber(o.people, OVERRIDE_LIMITS.people) != null
+  || wholeNumber(o.days, OVERRIDE_LIMITS.days) != null;
+
+/** Does this edit change anything? An empty edit is no edit. */
+export const isActiveOverride = (o: LineOverride | null | undefined): o is LineOverride =>
+  !!o && (o.notNeeded === true || figure(o.fixedTotalMinor) != null || figure(o.unitMinor) != null || hasQuantities(o));
+const isActive = isActiveOverride;
 
 /** The edit for this style and line: its own, else one from another style flagged "all styles". */
 function findOverride(request: EstimateRequest, style: TravelStyle, key: string): LineOverride | null {
@@ -231,7 +244,8 @@ const BENCHMARK_CATEGORIES: readonly string[] = ['accommodation', 'food', 'local
 /**
  * A user figure replaces the UNIT amount in rupees at the line's unit, or is
  * one fixed total (1 x 1 x 1). An empty edit is no edit: it never becomes
- * zero. A deliberate zero needs notNeeded.
+ * zero. A deliberate zero needs notNeeded. The user's own quantity, people or
+ * days replace the engine's whole numbers and leave the unit price alone.
  */
 function applyOverride(ctx: Ctx, line: EstimateLine, o: LineOverride | null): EstimateLine {
   if (!o) return line;
@@ -246,16 +260,35 @@ function applyOverride(ctx: Ctx, line: EstimateLine, o: LineOverride | null): Es
   if (fixed != null) {
     return { ...mine, unitType: 'fixed_total', quantity: 1, people: 1, days: 1, assumptionKeys: [], unitPriceMinor: fixed, totalMinor: fixed };
   }
-  const unitMinor = figure(o.unitMinor)!;
-  // Where there is no benchmark the user may pick a unit allowed for the category.
-  const picked = o.unitType && BENCHMARK_CATEGORIES.includes(line.category)
-    && unitAllowedForCategory(line.category, o.unitType, { subcategory: line.level }).ok ? o.unitType : null;
-  const unit: LineUnit = picked ?? (line.unitType && line.unitType !== 'fixed_total' ? line.unitType : defaultUnit(line.category, line.level));
-  if (unit !== line.unitType) {
-    const scope: Scope = line.appliesTo;
-    Object.assign(mine, quantitiesFor(ctx, unit, line.category, scope, null), { unitType: unit });
+  let out: EstimateLine = line;
+  const unitMinor = figure(o.unitMinor);
+  if (unitMinor != null) {
+    // Where there is no benchmark the user may pick a unit allowed for the category.
+    const picked = o.unitType && BENCHMARK_CATEGORIES.includes(line.category)
+      && unitAllowedForCategory(line.category, o.unitType, { subcategory: line.level }).ok ? o.unitType : null;
+    const unit: LineUnit = picked ?? (line.unitType && line.unitType !== 'fixed_total' ? line.unitType : defaultUnit(line.category, line.level));
+    if (unit !== line.unitType) {
+      const scope: Scope = line.appliesTo;
+      Object.assign(mine, quantitiesFor(ctx, unit, line.category, scope, null), { unitType: unit });
+    }
+    out = { ...mine, unitPriceMinor: unitMinor, totalMinor: lineTotal(unitMinor, mine) };
   }
-  return { ...mine, unitPriceMinor: unitMinor, totalMinor: lineTotal(unitMinor, mine) };
+  if (!hasQuantities(o)) return out;
+
+  // The range was built from the same whole numbers, so its unit ends divide out exactly.
+  const before = out.quantity * out.people * out.days;
+  const unitEnd = (total: number | null) => (total != null && before > 0 ? total / before : null);
+  const lowUnit = unitEnd(out.lowTotalMinor), highUnit = unitEnd(out.highTotalMinor);
+  const next: EstimateLine = {
+    ...out,
+    quantity: wholeNumber(o.quantity, OVERRIDE_LIMITS.quantity) ?? out.quantity,
+    people: wholeNumber(o.people, OVERRIDE_LIMITS.people) ?? out.people,
+    days: wholeNumber(o.days, OVERRIDE_LIMITS.days) ?? out.days,
+  };
+  next.totalMinor = next.unitPriceMinor != null ? lineTotal(next.unitPriceMinor, next) : null;
+  next.lowTotalMinor = lowUnit != null ? lineTotal(lowUnit, next) : null;
+  next.highTotalMinor = highUnit != null ? lineTotal(highUnit, next) : null;
+  return next;
 }
 
 // ---------- One style ----------

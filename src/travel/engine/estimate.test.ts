@@ -477,4 +477,42 @@ describe('product: the user\'s own figures', () => {
     const fixed = run(req({ adults: 6, overrides: { budget: { food: { fixedTotalMinor: 999999 } } } }), doc());
     expect(line(fixed, 'budget', 'food')).toMatchObject({ status: 'user', unitType: 'fixed_total', quantity: 1, people: 1, days: 1, unitPriceMinor: 999999, totalMinor: 999999 });
   });
+
+  it('the user\'s own quantity, people or days replace the engine\'s whole numbers and leave the price alone', () => {
+    const ranged = makeDoc({ benchmarks: [
+      bench({ category: 'accommodation', subcategory: 'budget_hotel', unit_type: 'per_room_per_night', amount_low_minor: 200000, amount_typical_minor: 300000, amount_high_minor: 500000, occupancy: 2 }),
+      ...fullSet().filter((b) => b.subcategory !== 'budget_hotel'),
+    ] });
+    const base = run(req({ adults: 4 }), ranged);
+    expect(line(base, 'budget', 'accommodation')).toMatchObject({ quantity: 2, people: 1, days: 6, totalMinor: 3600000, lowTotalMinor: 2400000, highTotalMinor: 6000000 });
+
+    // Three rooms for five nights: still the published price, still citing its row; the range follows.
+    const r = run(req({ adults: 4, overrides: { budget: { accommodation: { quantity: 3, days: 5 } } } }), ranged);
+    const stay = line(r, 'budget', 'accommodation');
+    expect(stay).toMatchObject({
+      status: 'benchmark', overridden: false, unitPriceMinor: 300000, quantity: 3, people: 1, days: 5, totalMinor: 4500000,
+      lowTotalMinor: 3000000, highTotalMinor: 7500000,
+    });
+    expect(stay.benchmarkId).toBe(line(base, 'budget', 'accommodation').benchmarkId);
+    expect(r.styles.budget.subtotalMinor).toBe(base.styles.budget.subtotalMinor + 900000);
+    expect(line(r, 'comfort', 'accommodation').quantity).toBe(2);   // the other styles are untouched
+
+    // With the user's own price as well; and for all three styles when asked.
+    const both = run(req({ adults: 4, overrides: { budget: { food: { unitMinor: 60000, people: 3, allStyles: true } } } }), ranged);
+    for (const s of ['budget', 'comfort', 'luxury'] as const) {
+      expect(line(both, s, 'food')).toMatchObject({ status: 'user', overridden: true, unitPriceMinor: 60000, quantity: 1, people: 3, days: 7, totalMinor: 60000 * 3 * 7 });
+    }
+
+    // Anything that is not a whole number of at least one, or is over the Planner's limits, is no edit.
+    for (const junk of [{ quantity: 0 }, { quantity: 1.5 }, { people: -2 }, { days: 367 }, { people: 501 }, { quantity: 100001 }, { days: Number.NaN }, { quantity: null }]) {
+      const same = run(req({ adults: 4, overrides: { budget: { accommodation: junk } } }), ranged);
+      expect(line(same, 'budget', 'accommodation')).toMatchObject({ quantity: 2, days: 6, totalMinor: 3600000 });
+    }
+    // A line with no figure keeps having none: whole numbers alone never make a price.
+    const gap = run(req({ overrides: { budget: { local_transport: { people: 3 } } } }), ranged);
+    expect(line(gap, 'budget', 'local_transport')).toMatchObject({ status: 'missing', people: 3, unitPriceMinor: null, totalMinor: null });
+    // A fixed total and "not needed" ignore them.
+    const fixedTotal = run(req({ overrides: { budget: { food: { fixedTotalMinor: 5000, quantity: 9 } } } }), ranged);
+    expect(line(fixedTotal, 'budget', 'food')).toMatchObject({ quantity: 1, people: 1, days: 1, totalMinor: 5000 });
+  });
 });

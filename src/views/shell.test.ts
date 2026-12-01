@@ -17,6 +17,7 @@ import { HomeView } from './HomeView';
 import { PremiumView } from './PremiumView';
 import { ProfileView } from './ProfileView';
 import { TripsView } from './TripsView';
+import { VIEW_NAMES, activeTabFor, backTargetFor, premiumBackTarget, type ShellView } from './shellNav';
 
 const groups = [{ id: 'g1', name: 'Goa Squad', emoji: '🏖️', color: '#00E5A0', created_at: '2026-11-01T00:00:00Z' }];
 const trips = [{ id: 't1', group_id: 'g1', name: 'Goa Weekend', emoji: '🏖️', created_at: '2026-11-02T00:00:00Z' }];
@@ -99,11 +100,64 @@ describe('app shell screens render from real-shaped data', () => {
     expect(renderToString(h(PremiumView, { plan: null }))).toContain('Free plan');
   });
 
+  it('Trips offers the cost estimator beside the blank plan when it is wired in', () => {
+    const props = { groups, trips, tripTotals: {}, toast: noop, onOpenPlanner: noop, onGoGroups: noop, onOpenPlan: noop, premium: true };
+    const html = renderToString(h(TripsView as never, { ...props, onEstimate: noop }));
+    expect(html).toContain('Estimate a trip cost');
+    expect(html).toContain('Start a blank plan');
+  });
+
   it('Tab bar: Home, Groups, Add, Trips, Profile, with one active tab', () => {
     const html = renderToString(h(BottomNav, { active: 'trips', onChange: noop, onAdd: noop }));
     expect(html.match(/aria-current="page"/g)?.length).toBe(1);
     for (const label of ['Home', 'Groups', 'Add', 'Trips', 'Profile']) expect(html).toContain(label);
     expect(html).toContain('aria-label="Add expense"');
     expect(html).not.toContain('Analytics'); // reached from Home now
+  });
+});
+
+// The two small decisions of the shell, for every view the app can show.
+describe('active tab and back target, per view', () => {
+  const g = 'g1', t = 't1';
+  const cases: [string, ShellView, string, ShellView | null][] = [
+    ['home', { name: 'home' }, 'home', null],
+    ['groups', { name: 'groups' }, 'groups', null],
+    ['trips', { name: 'trips' }, 'trips', null],
+    ['trips, opened to plan', { name: 'trips', plan: true }, 'trips', null],
+    ['profile', { name: 'profile' }, 'profile', null],
+    ['analytics', { name: 'analytics' }, 'home', { name: 'home' }],
+    ['premium from Profile', { name: 'premium', from: 'profile' }, 'profile', { name: 'profile' }],
+    ['premium from Home', { name: 'premium', from: 'home' }, 'profile', { name: 'home' }],
+    ['premium from Analytics', { name: 'premium', from: 'analytics' }, 'profile', { name: 'analytics' }],
+    ['premium from the Planner', { name: 'premium', from: 'planner' }, 'profile', { name: 'profile' }],
+    ['premium from the estimator', { name: 'premium', from: 'estimate' }, 'profile', { name: 'estimate' }],
+    ['admin', { name: 'admin' }, 'profile', { name: 'profile' }],
+    ['estimate', { name: 'estimate' }, 'trips', { name: 'trips' }],
+    ['settlements, all groups', { name: 'settlements' }, 'home', { name: 'home' }],
+    ['settlements, one group from Home', { name: 'settlements', groupId: g }, 'groups', { name: 'home' }],
+    ['settlements, from a group', { name: 'settlements', groupId: g, from: 'group' }, 'groups', { name: 'group', groupId: g }],
+    ['group', { name: 'group', groupId: g }, 'groups', { name: 'groups' }],
+    ['planner', { name: 'planner', groupId: g, tripId: t }, 'trips', { name: 'trips' }],
+    ['trip from its group', { name: 'trip', groupId: g, tripId: t }, 'groups', { name: 'group', groupId: g }],
+    ['trip from Home', { name: 'trip', groupId: g, tripId: t, from: 'home' }, 'home', { name: 'home' }],
+    ['trip from the Planner', { name: 'trip', groupId: g, tripId: t, from: 'planner' }, 'trips', { name: 'planner', groupId: g, tripId: t }],
+  ];
+  for (const [name, view, tab, back] of cases) {
+    it(name, () => {
+      expect(activeTabFor(view)).toBe(tab);
+      expect(backTargetFor(view)).toEqual(back);
+    });
+  }
+
+  it('the table covers every view name, and every active tab is a real tab', () => {
+    const covered = new Set(cases.map(([, view]) => view.name));
+    for (const name of VIEW_NAMES) expect(covered.has(name), name).toBe(true);
+    for (const [, view] of cases) expect(['home', 'groups', 'trips', 'profile']).toContain(activeTabFor(view));
+  });
+
+  it('returning from the Premium page goes back to the estimator when it was opened from there', () => {
+    expect(premiumBackTarget('estimate')).toEqual({ name: 'estimate' });
+    expect(premiumBackTarget(undefined)).toEqual({ name: 'profile' });
+    expect(premiumBackTarget('trips')).toEqual({ name: 'trips' });
   });
 });

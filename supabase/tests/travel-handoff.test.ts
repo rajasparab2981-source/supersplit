@@ -277,6 +277,83 @@ describe('saved estimates', () => {
     await db.as(asha, 'select delete_travel_estimate($1)', [id]);
   });
 
+  it('own figures, levels per style, edited assumptions and edited lines are kept, so an estimate reopens as it was left', async () => {
+    const inputs = {
+      adults: 2, own_nightly_rate_minor: 450000, own_daily_food_minor: 120000,
+      levels: { budget: { accommodation: 'hostel_dorm_bed' }, luxury: { food: 'premium_dining', local_transport: 'taxi' } },
+      assumptions: { rides_per_person_per_day: 3, people_per_vehicle: 6 },
+      overrides: {
+        comfort: {
+          accommodation: { unit_minor: 500000, unit_type: 'per_room_per_night', quantity: 2, people: 1, days: 4, all_styles: true },
+          'activity:test_tower:child': { fixed_total_minor: 99900 },
+          visa: { not_needed: true },
+        },
+        luxury: { 'entry_levy:test-levy': { quantity: 3 } },
+      },
+    };
+    const id = (await one(saveEstimate(asha, { inputs }))).id;
+    const stored = async () => (await one(db.as<{ inputs: Record<string, unknown> }>(asha, 'select inputs from travel_estimates where id = $1', [id]))).inputs;
+    expect(await stored()).toEqual(inputs);
+
+    // Unknown keys are dropped at every level; empty parts are not stored at all.
+    await saveEstimate(asha, { id, inputs: {
+      adults: 2,
+      levels: { budget: { accommodation: 'budget_hotel', shopping: 'lots' }, premium: { food: 'mid_range' }, comfort: {} },
+      assumptions: { room_occupancy: 3, is_admin: 1 },
+      overrides: { budget: { food: { unit_minor: 1000, source: 'cost_database', provenance: 'made up' }, misc: { note: 'x' } }, other: { food: { unit_minor: 5 } } },
+    } });
+    expect(await stored()).toEqual({
+      adults: 2, levels: { budget: { accommodation: 'budget_hotel' } }, assumptions: { room_occupancy: 3 },
+      overrides: { budget: { food: { unit_minor: 1000 } } },
+    });
+    await saveEstimate(asha, { id, inputs: { adults: 2, levels: {}, assumptions: {}, overrides: { budget: {} } } });
+    expect(await stored()).toEqual({ adults: 2 });
+    await db.as(asha, 'select delete_travel_estimate($1)', [id]);
+  });
+
+  it('the nested parts are checked as strictly as the rest', async () => {
+    const bad = (inputs: Record<string, unknown>) => sqlstate(saveEstimate(asha, { inputs }));
+    const edit = (o: unknown, key = 'food') => bad({ overrides: { budget: { [key]: o } } });
+    expect(await bad({ own_nightly_rate_minor: -1 })).toBe('22023');
+    expect(await bad({ own_daily_food_minor: 10.5 })).toBe('22023');
+    expect(await bad({ own_nightly_rate_minor: 100000000001 })).toBe('22023');
+    expect(await bad({ levels: 'luxury' })).toBe('22023');
+    expect(await bad({ levels: { budget: 'budget_hotel' } })).toBe('22023');
+    expect(await bad({ levels: { budget: { food: 'Street Food!' } } })).toBe('22023');
+    expect(await bad({ levels: { budget: { food: 'x'.repeat(41) } } })).toBe('22023');
+    expect(await bad({ assumptions: [2] })).toBe('22023');
+    expect(await bad({ assumptions: { rides_per_person_per_day: 0 } })).toBe('22023');
+    expect(await bad({ assumptions: { rides_per_person_per_day: 21 } })).toBe('22023');
+    expect(await bad({ assumptions: { people_per_vehicle: 2.5 } })).toBe('22023');
+    expect(await bad({ assumptions: { room_occupancy: '2' } })).toBe('22023');
+    expect(await bad({ overrides: [] })).toBe('22023');
+    expect(await bad({ overrides: { budget: [] } })).toBe('22023');
+    expect(await edit('free')).toBe('22023');
+    expect(await edit({ unit_minor: -1 })).toBe('22023');
+    expect(await edit({ unit_minor: 99.5 })).toBe('22023');
+    expect(await edit({ unit_minor: '500' })).toBe('22023');
+    expect(await edit({ fixed_total_minor: 100000000001 })).toBe('22023');
+    expect(await edit({ unit_minor: 500, unit_type: 'per_fortnight' })).toBe('22023');
+    expect(await edit({ not_needed: 'yes' })).toBe('22023');
+    expect(await edit({ all_styles: 1 })).toBe('22023');
+    expect(await edit({ quantity: 0 })).toBe('22023');
+    expect(await edit({ quantity: 1.5 })).toBe('22023');
+    expect(await edit({ quantity: 100001 })).toBe('22023');
+    expect(await edit({ people: 501 })).toBe('22023');
+    expect(await edit({ days: 367 })).toBe('22023');
+    expect(await edit({ unit_minor: 500 }, 'Food Line')).toBe('22023');          // not a line name
+    expect(await edit({ unit_minor: 500 }, 'x'.repeat(101))).toBe('22023');
+    const many = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`activity:line_${i}`, { unit_minor: 100 }]));
+    expect(await bad({ overrides: { luxury: many } })).toBe('22023');
+    // Sixty are kept.
+    delete many['activity:line_60'];
+    const id = (await one(saveEstimate(asha, { inputs: { overrides: { luxury: many } } }))).id;
+    const kept = (await one(db.as<{ n: number }>(asha,
+      `select (select count(*) from jsonb_object_keys(inputs -> 'overrides' -> 'luxury'))::int as n from travel_estimates where id = $1`, [id]))).n;
+    expect(kept).toBe(60);
+    await db.as(asha, 'select delete_travel_estimate($1)', [id]);
+  });
+
   it('a wrong type or an out-of-range value is refused with a clear error', async () => {
     const bad = (inputs: Record<string, unknown>, extra: Record<string, unknown> = {}) => sqlstate(saveEstimate(asha, { inputs, ...extra }));
     expect(await bad({ days: '5' })).toBe('22023');                       // text is not a number
@@ -862,8 +939,12 @@ describe('who may call what', () => {
           or (p.pronamespace = 'private'::regnamespace and p.proname like 'travel\\_est\\_%')
        order by 1`);
     expect(rows).toEqual([
+      { name: 'private.travel_est_assumptions', anon: false, auth: false },
+      { name: 'private.travel_est_bool', anon: false, auth: false },
       { name: 'private.travel_est_date', anon: false, auth: false },
       { name: 'private.travel_est_int', anon: false, auth: false },
+      { name: 'private.travel_est_levels', anon: false, auth: false },
+      { name: 'private.travel_est_overrides', anon: false, auth: false },
       { name: 'private.travel_est_text', anon: false, auth: false },
       { name: 'private.travel_est_uuid', anon: false, auth: false },
       { name: 'public.create_trip_from_estimate', anon: false, auth: true },

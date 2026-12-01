@@ -103,3 +103,78 @@ export const rateUnavailableNote = (label: string, currency: string): string =>
 
 /** "Thailand-wide figure" (section 19: a wider row is labelled with the place it describes). */
 export const widerFigureLabel = (place: string): string => `${place}-wide figure`;
+
+// ---------- The estimator's screens (phase 5) ----------
+const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+export const OWN_FIGURE = 'Your own figure';
+export const UNVERIFIED = 'Unverified';
+export const NOT_NEEDED = 'Not needed';
+export const STYLE_INCOMPLETE = 'Incomplete';
+export const GROUP_TOTAL = 'Group total';
+/** Plan 5.8: the headline of a partial estimate. `categories` are already in words. */
+export const subtotalExcludes = (categories: string[]): string => `Subtotal: excludes ${categories.join(', ')}`;
+export const contingencyLine = (pct: number): string => `Contingency: ${pct}% on every category above`;
+export const typicalRange = (low: string, high: string): string => `Typical range: ${low} to ${high}`;
+/** `amount` is already formatted with its currency ("USD 45.00"); `rateDate` is "YYYY-MM-DD". */
+export const publishedAs = (amount: string, rateDate: string): string =>
+  `Published as ${amount}. Converted at the rate of ${formatDate(rateDate)}.`;
+export const PLANNED_ONLY ='These are planned figures only. What you really spend is tracked separately once you add expenses.';
+/** Shown with every official maximum. */
+export const REFERENCE_ONLY = 'Shown for reference only. It is never added to a total.';
+export const MISSING_INFORMATION = 'These lines have no figure, so they are not in the total. Add your own figure in Customise.';
+export const OWN_FIGURE_HINT = 'Hotels and meals often have no figure here yet. Type your own and it is used in all three styles.';
+export const LEVEL_PER_STYLE = 'A level you change here applies to this style only. The other two styles keep their own.';
+export const PASSPORT_WHY = 'Choose a passport to see visa information. Nothing is assumed.';
+export const PASSPORT_NOT_INDIAN = 'Visa costs are shown for the Indian passport only. For any other passport, check the official source.';
+
+// Loading and saving
+export const OFFLINE = 'You are offline. Connect to the internet and try again.';
+export const TIMED_OUT = 'This is taking too long. Check your connection and try again.';
+export const NOT_SET_UP = 'Trip cost estimates are not available yet.';
+export const SOMETHING_WRONG = 'Something went wrong. Please try again.';
+export const PREMIUM_TO_SAVE = 'Estimating is free. Saving an estimate and creating a trip from it are part of Premium.';
+export const PREMIUM_REFUSED = 'This needs Premium. Your estimate is still here.';
+export const RETRY_IS_SAFE = 'Trying again is safe: the trip is never created twice.';
+
+// Reopening a draft or a saved estimate
+export const RECALCULATED_NEW_DATA = 'The cost data has been updated since you last opened this. It was recalculated with today\'s figures.';
+export const RECALCULATED_NEW_RATES = 'This was recalculated with today\'s exchange rates.';
+export const DRAFT_RESTORED = 'Your unfinished estimate was restored. It is kept on this device for 7 days.';
+export const lineChanged = (label: string, before: string, after: string): string => `${label}: was ${before}, now ${after}`;
+export const lineLostBenchmark = (label: string, before: string): string => `${label}: was ${before}, now no benchmark`;
+export const lineNowPriced = (label: string, after: string): string => `${label}: had no figure, now ${after}`;
+export const lineRemoved = (label: string): string => `${label}: no longer part of this estimate`;
+export const lineAdded = (label: string): string => `${label}: new line`;
+
+// Create trip
+export const groupFit = (members: number, adults: number, children: number): string =>
+  `${count(members, 'member')}; estimate is for ${count(adults, 'adult')} and ${count(children, 'child', 'children')}`;
+export const PEOPLE_TAB_LIMITATION =
+  'Known limit: the People tab in the Planner splits each line across the members of the group. That can differ from the number of travellers in this estimate.';
+export const PARTIAL_HANDOFF = 'This estimate is not complete. The trip is created with the lines listed here and no overall budget.';
+export const NO_DATES_SAVED = 'No dates are saved to the trip, because only a month was given.';
+export const ALREADY_A_TRIP =
+  'A trip was already created from this saved estimate. "Create trip" opens that trip. To plan a different trip, start a new estimate.';
+export const NOTHING_TO_SAVE ='There is no line with a figure yet, so there is nothing to save to a trip.';
+export const tooManyLines = (max: number): string => `A trip can be created with up to ${max} lines. Mark some lines as not needed in Customise.`;
+export const COMFORT_SAVED_AS_STANDARD = 'The Planner calls the Comfort style "Standard".';
+export const NEW_GROUP_MEMBERS = 'You are added to the new group. Other travellers are added as names; invite them later from the group.';
+
+// Climate and season
+/** `month` is "January"; any part that is not held is left out. Null when nothing is held. */
+export function climateSentence(p: { month: string; meanTempC: number | null; rainfallMm: number | null; season: string | null; demand: string | null }): string | null {
+  const parts: string[] = [];
+  if (p.meanTempC != null) parts.push(`about ${Math.round(p.meanTempC)}°C on average`);
+  if (p.rainfallMm != null) parts.push(`about ${Math.round(p.rainfallMm)} mm of rain`);
+  if (p.season) parts.push(`${p.season} season`);
+  if (p.demand) parts.push(`${p.demand} demand`);
+  return parts.length > 0 ? `${p.month}: ${parts.join(', ')}.` : null;
+}
+export const holidayLine = (date: string, name: string, tentative: boolean): string =>
+  `${formatDate(date)}: ${name}${tentative ? ' (date not confirmed)' : ''}`;
+
+// Data sources
+export const SOURCES_INTRO = 'Every figure SplitPro shows comes from one of these sources, or from you.';
+export const ratesSource = (name: string, rateDate: string): string => `Exchange rates: ${name}, rate date ${formatDate(rateDate)}.`;
+export const NO_SOURCES = 'This estimate uses only your own figures, so there are no sources to list.';

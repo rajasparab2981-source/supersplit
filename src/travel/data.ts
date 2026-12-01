@@ -11,6 +11,7 @@
 
 import { supabase } from '../db/db';
 import type { EstimateInputsDoc, RatesDoc } from './engine/types';
+import { clearAllDrafts } from './estimate/draft';
 
 export type CodedError = Error & { code?: string };
 
@@ -71,6 +72,7 @@ function watchAuth(): void {
     supabase.auth.onAuthStateChange((event, session) => {
       const user = session?.user?.id ?? null;
       if (event === 'SIGNED_OUT' || (watchedUser !== undefined && user !== watchedUser)) clearTravelCaches();
+      if (event === 'SIGNED_OUT') clearAllDrafts();   // also covers a session that ended without the Sign out button
       watchedUser = user;
     });
   } catch {
@@ -124,6 +126,63 @@ export async function travelEstimateInputs(destinationId: string, opts: { force?
   destinationDocs.set(destinationId, { version: Number(doc.data_version), doc });
   return doc;
 }
+
+// ---------- Saved estimates and the hand-off to a trip (phase 5) ----------
+// A user can read their own saved estimates straight from the table (the
+// database lets each person see only their own rows). Every change goes
+// through a function. Nothing here touches expenses.
+
+/** What the list screen shows; `inputs` and `result` are read only when one is opened. */
+export interface SavedEstimateRow {
+  id: string; name: string | null; destination_id: string | null; chosen_style: string | null;
+  total_inr_minor: number | null; data_version: number | null; trip_id: string | null; created_at: string; updated_at: string;
+}
+export interface SavedEstimate extends SavedEstimateRow { inputs: unknown; result: unknown }
+export interface SaveEstimateRequest {
+  id: string; destination_id: string; name: string; inputs: Record<string, unknown>; result: Record<string, unknown>;
+  chosen_style: string; total_inr_minor?: number | null; data_version?: number | null;
+}
+export interface HandoffResult { trip_id: string; group_id: string; budget_minor: number | null; lines: number }
+
+const ESTIMATE_COLUMNS = 'id, name, destination_id, chosen_style, total_inr_minor, data_version, trip_id, created_at, updated_at';
+
+/** One read of the caller's own saved estimates, with the same time limit and error shape as `call`. */
+async function readEstimates<T>(columns: string, id?: string): Promise<T[]> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    let query = supabase.from('travel_estimates').select(columns);
+    if (id) query = query.eq('id', id);
+    const { data, error } = await query.order('updated_at', { ascending: false }).limit(30).abortSignal(ctl.signal);
+    if (ctl.signal.aborted) throw coded('This took too long and was stopped.', TIMEOUT_CODE);
+    if (error) throw coded(error.message, error.code);
+    return (data ?? []) as T[];
+  } catch (e) {
+    if (ctl.signal.aborted) throw coded('This took too long and was stopped.', TIMEOUT_CODE);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The caller's saved estimates, newest first (at most 30 exist). */
+export const travelEstimatesList = (): Promise<SavedEstimateRow[]> => readEstimates<SavedEstimateRow>(ESTIMATE_COLUMNS);
+
+/** One saved estimate with its inputs and its stored result, or null when it is gone. */
+export const travelEstimateGet = async (id: string): Promise<SavedEstimate | null> =>
+  (await readEstimates<SavedEstimate>(`${ESTIMATE_COLUMNS}, inputs, result`, id))[0] ?? null;
+
+/** Saves (or saves again, by id) one estimate. Premium: the database refuses otherwise (code P0003). */
+export const saveTravelEstimate = (p: SaveEstimateRequest): Promise<string> => call<string>('save_travel_estimate', { p });
+export const deleteTravelEstimate = (id: string): Promise<void> => call<void>('delete_travel_estimate', { p_id: id });
+
+/**
+ * Turns a saved estimate into a trip with planned lines, in one all-or-nothing
+ * call. Safe to send again with the same trip id: the database returns the
+ * trip it already made. Never retried here.
+ */
+export const createTripFromEstimate = (p: object): Promise<HandoffResult> =>
+  call<HandoffResult>('create_trip_from_estimate', { p });
 
 // ---------- Admin: lists ----------
 export type AdminListKind =

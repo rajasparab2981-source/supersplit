@@ -217,10 +217,126 @@ exception
 end;
 $$;
 
+create or replace function private.travel_est_bool(p_value jsonb, p_label text) returns boolean
+language plpgsql immutable security definer set search_path = '' as $$
+begin
+  if p_value is null or jsonb_typeof(p_value) = 'null' then return null; end if;
+  if jsonb_typeof(p_value) <> 'boolean' then
+    raise exception '% must be true or false', p_label using errcode = '22023';
+  end if;
+  return (p_value #>> '{}')::boolean;
+end;
+$$;
+
+-- ---------- The nested parts of a saved estimate's inputs ----------
+-- Each is rebuilt field by field, like the flat fields: a key that is not
+-- named below is not stored, a wrong type or an out-of-range value is refused
+-- (22023), and an empty result is stored as nothing at all.
+
+-- The level chosen per style: { budget|comfort|luxury: { accommodation?, food?, local_transport? } }
+create or replace function private.travel_est_levels(p_value jsonb) returns jsonb
+language plpgsql immutable security definer set search_path = '' as $$
+declare
+  result jsonb := '{}'::jsonb;
+  s text;
+  one jsonb;
+begin
+  if p_value is null or jsonb_typeof(p_value) = 'null' then return null; end if;
+  if jsonb_typeof(p_value) <> 'object' then
+    raise exception 'The levels per style are not valid' using errcode = '22023';
+  end if;
+  foreach s in array array['budget', 'comfort', 'luxury'] loop
+    if p_value -> s is null or jsonb_typeof(p_value -> s) = 'null' then continue; end if;
+    if jsonb_typeof(p_value -> s) <> 'object' then
+      raise exception 'The levels per style are not valid' using errcode = '22023';
+    end if;
+    one := jsonb_strip_nulls(jsonb_build_object(
+      'accommodation',   private.travel_est_text(p_value -> s -> 'accommodation', 'Accommodation', 40, '^[a-z0-9_]+$'),
+      'food',            private.travel_est_text(p_value -> s -> 'food', 'Food', 40, '^[a-z0-9_]+$'),
+      'local_transport', private.travel_est_text(p_value -> s -> 'local_transport', 'Local transport', 40, '^[a-z0-9_]+$')));
+    if one <> '{}'::jsonb then result := result || jsonb_build_object(s, one); end if;
+  end loop;
+  return nullif(result, '{}'::jsonb);
+end;
+$$;
+
+-- The quantity assumptions the user changed (whole numbers, same ranges as the app).
+create or replace function private.travel_est_assumptions(p_value jsonb) returns jsonb
+language plpgsql immutable security definer set search_path = '' as $$
+begin
+  if p_value is null or jsonb_typeof(p_value) = 'null' then return null; end if;
+  if jsonb_typeof(p_value) <> 'object' then
+    raise exception 'The assumptions are not valid' using errcode = '22023';
+  end if;
+  return nullif(jsonb_strip_nulls(jsonb_build_object(
+    'rides_per_person_per_day',    private.travel_est_int(p_value -> 'rides_per_person_per_day', 'Rides per person per day', 1, 20),
+    'airport_journeys_per_person', private.travel_est_int(p_value -> 'airport_journeys_per_person', 'Airport journeys per person', 1, 10),
+    'participants_per_activity',   private.travel_est_int(p_value -> 'participants_per_activity', 'Travellers per activity', 1, 500),
+    'people_per_vehicle',          private.travel_est_int(p_value -> 'people_per_vehicle', 'People per vehicle', 1, 20),
+    'room_occupancy',              private.travel_est_int(p_value -> 'room_occupancy', 'People per shared room', 1, 20))), '{}'::jsonb);
+end;
+$$;
+
+-- The lines the user edited, per style:
+--   { budget|comfort|luxury: { <line key>: { unit_minor?, unit_type?, fixed_total_minor?, not_needed?,
+--                                             all_styles?, quantity?, people?, days? } } }
+-- At most 60 edited lines per style. Amounts are whole paise, never negative;
+-- quantity, people and days are whole numbers within the Planner's own limits.
+create or replace function private.travel_est_overrides(p_value jsonb) returns jsonb
+language plpgsql immutable security definer set search_path = '' as $$
+declare
+  result jsonb := '{}'::jsonb;
+  per_style jsonb;
+  s text;
+  k text;
+  v jsonb;
+  one jsonb;
+begin
+  if p_value is null or jsonb_typeof(p_value) = 'null' then return null; end if;
+  if jsonb_typeof(p_value) <> 'object' then
+    raise exception 'The edited lines are not valid' using errcode = '22023';
+  end if;
+  foreach s in array array['budget', 'comfort', 'luxury'] loop
+    if p_value -> s is null or jsonb_typeof(p_value -> s) = 'null' then continue; end if;
+    if jsonb_typeof(p_value -> s) <> 'object' then
+      raise exception 'The edited lines are not valid' using errcode = '22023';
+    end if;
+    if (select count(*) from jsonb_object_keys(p_value -> s)) > 60 then
+      raise exception 'An estimate can keep up to 60 edited lines per style' using errcode = '22023';
+    end if;
+    per_style := '{}'::jsonb;
+    for k, v in select e.key, e.value from jsonb_each(p_value -> s) as e order by e.key loop
+      if k !~ '^[a-z0-9_:-]{1,100}$' then
+        raise exception 'An edited line has a name that is not valid' using errcode = '22023';
+      end if;
+      if jsonb_typeof(v) <> 'object' then
+        raise exception 'An edited line is not valid' using errcode = '22023';
+      end if;
+      one := jsonb_strip_nulls(jsonb_build_object(
+        'unit_minor',        private.travel_est_int(v -> 'unit_minor', 'Your price', 0, 100000000000),
+        'unit_type',         private.travel_est_text(v -> 'unit_type', 'The unit of your price', 30,
+                               '^(per_person|per_person_per_day|per_person_per_night|per_room_per_night|per_group|per_group_per_day|per_ride|per_journey|per_activity|per_trip)$'),
+        'fixed_total_minor', private.travel_est_int(v -> 'fixed_total_minor', 'Your total', 0, 100000000000),
+        'not_needed',        private.travel_est_bool(v -> 'not_needed', 'Not needed'),
+        'all_styles',        private.travel_est_bool(v -> 'all_styles', 'Apply to all styles'),
+        'quantity',          private.travel_est_int(v -> 'quantity', 'Quantity', 1, 100000),
+        'people',            private.travel_est_int(v -> 'people', 'People', 1, 500),
+        'days',              private.travel_est_int(v -> 'days', 'Days', 1, 366)));
+      if one <> '{}'::jsonb then per_style := per_style || jsonb_build_object(k, one); end if;
+    end loop;
+    if per_style <> '{}'::jsonb then result := result || jsonb_build_object(s, per_style); end if;
+  end loop;
+  return nullif(result, '{}'::jsonb);
+end;
+$$;
+
 -- ---------- Saved estimates ----------
 -- p: { id? (client uuid), destination_id?, name?, inputs, result, chosen_style?, total_inr_minor?, data_version? }
 -- The row always belongs to the caller. `inputs` is rebuilt from a fixed list
--- of typed fields, so nothing else can be stored in it.
+-- of typed fields, so nothing else can be stored in it. That list includes the
+-- user's own figures and three nested parts (levels per style, edited
+-- assumptions, edited lines), so a saved estimate can be opened again exactly
+-- as it was left.
 -- Once an estimate has become a trip (trip_id is set) saving it again no
 -- longer changes total_inr_minor: the trip owns that figure.
 create or replace function public.save_travel_estimate(p jsonb) returns uuid
@@ -320,7 +436,12 @@ begin
     'insurance_minor',         private.travel_est_int(raw -> 'insurance_minor', 'Insurance', 0, 100000000000),
     'connectivity_minor',      private.travel_est_int(raw -> 'connectivity_minor', 'SIM', 0, 100000000000),
     'tips_minor',              private.travel_est_int(raw -> 'tips_minor', 'Tips', 0, 100000000000),
-    'contingency_pct',         private.travel_est_int(raw -> 'contingency_pct', 'Contingency', 0, 100)
+    'contingency_pct',         private.travel_est_int(raw -> 'contingency_pct', 'Contingency', 0, 100),
+    'own_nightly_rate_minor',  private.travel_est_int(raw -> 'own_nightly_rate_minor', 'Your nightly rate', 0, 100000000000),
+    'own_daily_food_minor',    private.travel_est_int(raw -> 'own_daily_food_minor', 'Your daily food figure', 0, 100000000000),
+    'levels',                  private.travel_est_levels(raw -> 'levels'),
+    'assumptions',             private.travel_est_assumptions(raw -> 'assumptions'),
+    'overrides',               private.travel_est_overrides(raw -> 'overrides')
   ));
 
   -- One save at a time per user, so two tabs cannot both slip past the limit.
@@ -804,6 +925,10 @@ revoke all on function private.travel_est_int(jsonb, text, bigint, bigint) from 
 revoke all on function private.travel_est_text(jsonb, text, int, text) from public, anon, authenticated;
 revoke all on function private.travel_est_uuid(jsonb, text) from public, anon, authenticated;
 revoke all on function private.travel_est_date(jsonb, text) from public, anon, authenticated;
+revoke all on function private.travel_est_bool(jsonb, text) from public, anon, authenticated;
+revoke all on function private.travel_est_levels(jsonb) from public, anon, authenticated;
+revoke all on function private.travel_est_assumptions(jsonb) from public, anon, authenticated;
+revoke all on function private.travel_est_overrides(jsonb) from public, anon, authenticated;
 
 revoke all on function public.save_budget_item(jsonb) from public, anon;
 grant execute on function public.save_budget_item(jsonb) to authenticated;

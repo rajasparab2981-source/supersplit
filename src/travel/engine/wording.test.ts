@@ -39,6 +39,34 @@ describe('fixed wording', () => {
     expect(w.holidaysInMonth('2027-01', ['Test Day'])).not.toContain('on these dates');
     expect(w.CLIMATE_AREA_AVERAGE).toBe('Climate figures are long-term averages for the surrounding area, not a forecast. Hill stations and small islands can differ.');
   });
+  it('the estimator screens', () => {
+    expect(w.subtotalExcludes(['accommodation', 'food'])).toBe('Subtotal: excludes accommodation, food');
+    expect(w.contingencyLine(10)).toBe('Contingency: 10% on every category above');
+    expect(w.typicalRange('₹1,000', '₹2,000')).toBe('Typical range: ₹1,000 to ₹2,000');
+    expect(w.REFERENCE_ONLY).toBe('Shown for reference only. It is never added to a total.');
+    expect(w.PLANNED_ONLY).toBe('These are planned figures only. What you really spend is tracked separately once you add expenses.');
+    expect(w.PREMIUM_TO_SAVE).toBe('Estimating is free. Saving an estimate and creating a trip from it are part of Premium.');
+    expect(w.OFFLINE).toBe('You are offline. Connect to the internet and try again.');
+    expect(w.PASSPORT_NOT_INDIAN).toBe('Visa costs are shown for the Indian passport only. For any other passport, check the official source.');
+    expect(w.groupFit(4, 2, 1)).toBe('4 members; estimate is for 2 adults and 1 child');
+    expect(w.groupFit(1, 1, 0)).toBe('1 member; estimate is for 1 adult and 0 children');
+    expect(w.PEOPLE_TAB_LIMITATION).toBe('Known limit: the People tab in the Planner splits each line across the members of the group. That can differ from the number of travellers in this estimate.');
+    expect(w.lineChanged('Food', '₹500', '₹600')).toBe('Food: was ₹500, now ₹600');
+    expect(w.lineLostBenchmark('Food', '₹500')).toBe('Food: was ₹500, now no benchmark');
+    expect(w.tooManyLines(60)).toBe('A trip can be created with up to 60 lines. Mark some lines as not needed in Customise.');
+    expect(w.ratesSource('Test feed', '2026-11-30')).toBe('Exchange rates: Test feed, rate date 30 November 2026.');
+  });
+  it('climate and holiday lines leave out what is not held', () => {
+    expect(w.climateSentence({ month: 'January', meanTempC: 24.4, rainfallMm: 12, season: 'peak', demand: 'high' }))
+      .toBe('January: about 24°C on average, about 12 mm of rain, peak season, high demand.');
+    expect(w.climateSentence({ month: 'January', meanTempC: null, rainfallMm: 0, season: null, demand: null })).toBe('January: about 0 mm of rain.');
+    expect(w.climateSentence({ month: 'January', meanTempC: null, rainfallMm: null, season: null, demand: null })).toBeNull();
+    expect(w.holidayLine('2027-01-26', 'Test Day', false)).toBe('26 January 2027: Test Day');
+    expect(w.holidayLine('2027-01-26', 'Test Day', true)).toBe('26 January 2027: Test Day (date not confirmed)');
+  });
+  it('no sentence uses an em dash', () => {
+    for (const [name, value] of Object.entries(w)) if (typeof value === 'string') expect(value, name).not.toContain('—');
+  });
   it('formats published amounts as plain text', () => {
     expect(w.formatMinor(18200, 2)).toBe('182.00');
     expect(w.formatMinor(123456789, 2)).toBe('1,234,567.89');
