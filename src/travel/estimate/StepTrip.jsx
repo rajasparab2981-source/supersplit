@@ -58,6 +58,8 @@ function DestinationPicker({ list, value, onPick }) {
 export function StepTrip({ form, setForm, today, destinations, onNext, onOpenSaved }) {
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const problems = tripProblems(form);
+  // Reminders appear only after a first try at moving on, not before anything is typed.
+  const [tried, setTried] = useState(false);
   const len = form.dateMode === 'dates' ? tripDays(form.startDate, form.endDate) : null;
   const monthNumber = Number(form.month.slice(5, 7)) || 1;
   const year = Number(form.month.slice(0, 4)) || Number(today.slice(0, 4));
@@ -118,8 +120,8 @@ export function StepTrip({ form, setForm, today, destinations, onNext, onOpenSav
         </Field>
       </div>
 
-      <Problems items={problems} />
-      <StepNav onNext={onNext} nextLabel="Next: your preferences" nextDisabled={problems.length > 0} />
+      {tried && <Problems items={problems} />}
+      <StepNav onNext={() => (problems.length > 0 ? setTried(true) : onNext())} nextLabel="Next: your preferences" />
       <button type="button" className="btn btn-ghost btn-full te-secondary" onClick={onOpenSaved}>Saved estimates</button>
     </React.Fragment>
   );

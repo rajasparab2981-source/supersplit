@@ -439,7 +439,7 @@ export function App() {
             insights={monthInsights}
             onAddExpense={() => startAddExpense()}
             onSettleUp={settleUp}
-            onPlanTrip={() => setView({ name: 'trips', plan: true })}
+            onPlanTrip={() => { setView({ name: 'estimate' }); window.scrollTo(0, 0); }}
             onOpenGroup={(id) => setView({ name: 'group', groupId: id })}
             onOpenTrip={(gid, tid) => openTrip(gid, tid, 'home')}
             onOpenPlanner={openPlanner}

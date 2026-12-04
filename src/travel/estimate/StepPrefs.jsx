@@ -1,5 +1,6 @@
 import React from 'react';
 import { levelLabel } from '../admin/format';
+import { subcategoriesOf } from '../engine/rows';
 import * as w from '../engine/wording';
 import { GETTING_THERE_MODES, LEVEL_CHOICES, ROOM_SHARING, prefsProblems, travellersOf, withLevel } from './form';
 import { STYLE_LABELS, inr, lineFormula } from './format';
@@ -42,9 +43,11 @@ export function StepPrefs({ form, setForm, doc, result, onBack, onNext }) {
   const travellers = travellersOf(form);
   const problems = prefsProblems(form);
 
+  // Levels SplitPro holds a figure for at this destination are marked, so the user can pick one that prices.
+  const held = (category) => subcategoriesOf(doc, category);
   const levelSelect = (category, id) => (
     <select id={id} className="plain-select" value={levels[category] || ''} onChange={(e) => setForm((f) => withLevel(f, style, category, e.target.value))}>
-      {LEVEL_CHOICES[category].map((v) => <option key={v} value={v}>{levelLabel(v)}</option>)}
+      {LEVEL_CHOICES[category].map((v) => <option key={v} value={v}>{levelLabel(v)}{held(category).includes(v) ? ' (figure held)' : ''}</option>)}
     </select>
   );
 

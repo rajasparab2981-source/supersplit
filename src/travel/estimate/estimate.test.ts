@@ -80,7 +80,7 @@ describe('EstimateView', () => {
     expect(html).toContain('Plan your trip');
     for (const label of ['From', 'Destination', 'Exact dates', 'Month and days', 'Adults', 'Children', 'Saved estimates']) expect(html, label).toContain(label);
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain('disabled=""');                                  // Next waits for a destination and dates
+    expect(html).not.toContain('Choose a destination from the list.');      // reminders wait for a first try at "Next"
     expect(html).not.toMatch(/\b(RPC|jsonb|uuid|benchmark_id)\b/i);
   });
 });
@@ -94,7 +94,7 @@ describe('step 1: plan your trip', () => {
     const html = draw(StepTrip, props({}, { data: places }));
     expect(html.match(/class="list-row"/g)?.length).toBe(8);
     expect(html).toContain('Showing 8 of 10 places. Type to find another.');
-    expect(html).toContain('Choose a destination from the list.');
+    expect(html).not.toContain('Choose a destination from the list.');
     expect(html).toContain('Test Region, Testland');
   });
   it('shows the chosen place, the trip length, and no problems once complete', () => {
@@ -132,7 +132,7 @@ describe('step 2: your preferences', () => {
     expect(html).toContain('Your own food figure per person per day (optional)');
     // A level with no figure says so under its field.
     expect(html).toContain('No benchmark. This line has no figure yet.');
-    expect(html).toMatch(/<option value="budget_hotel" selected="">Budget hotel<\/option>/);
+    expect(html).toMatch(/<option value="budget_hotel" selected="">Budget hotel( \(figure held\))?<\/option>/);
   });
   it('the visa traveller count appears only for the Indian passport; another passport gets the official-source line', () => {
     const indian = sample({ passportChoice: 'IN' });
@@ -304,7 +304,7 @@ describe('step 5: create trip', () => {
     const s = sample({ gettingThereMinor: null, dateMode: 'month', month: '2027-02', days: 5 });
     const html = draw(StepCreate, props(s));
     expect(html).toContain(w.PARTIAL_HANDOFF);
-    expect(html).toContain('Tick the box below to confirm you want a trip from an incomplete estimate.');
+    expect(html).toContain('Tick the box above to confirm you want a trip from an incomplete estimate.');
     expect(html).toContain('(no overall budget is set)');
     expect(html).toContain('None (February 2027, 5 days)');
     expect(html).toContain(w.NO_DATES_SAVED);

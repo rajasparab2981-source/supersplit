@@ -41,7 +41,7 @@ export function StepCreate({ form, result, groups, memberCounts, premium, busy, 
   if (names.length > MAX_NAMED_TRAVELLERS) problems.push(`Up to ${MAX_NAMED_TRAVELLERS} other travellers can be named here. Add the rest in the group later.`);
   if (preview.lines.length === 0) problems.push(w.NOTHING_TO_SAVE);
   if (preview.lines.length > HANDOFF_MAX_LINES) problems.push(w.tooManyLines(HANDOFF_MAX_LINES));
-  if (est.partial && !agreed && preview.lines.length > 0) problems.push('Tick the box below to confirm you want a trip from an incomplete estimate.');
+  if (est.partial && !agreed && preview.lines.length > 0) problems.push('Tick the box above to confirm you want a trip from an incomplete estimate.');
 
   const members = memberCounts[groupId] || 0;
 

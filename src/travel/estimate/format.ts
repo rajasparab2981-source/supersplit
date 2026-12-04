@@ -229,6 +229,10 @@ export function sourceEntries(doc: EstimateInputsDoc, result: EstimateResult): S
 }
 
 /** One sentence per exchange-rate feed that a shown figure was converted with. */
+/** The stored code of a rate feed, as a name a person can read. */
+export const rateSourceName = (source: string | null | undefined): string =>
+  /^frankfurter/i.test(String(source ?? '')) ? 'Frankfurter' : String(source || 'reference feed').replace(/_/g, ' ');
+
 export function rateSourceLines(result: EstimateResult, rates: RatesDoc | null | undefined): string[] {
   const ids = new Set<string>();
   for (const est of Object.values(result.styles)) for (const l of est.lines) if (l.totalMinor != null && l.rateId != null) ids.add(String(l.rateId));
@@ -236,7 +240,7 @@ export function rateSourceLines(result: EstimateResult, rates: RatesDoc | null |
   const out: string[] = [];
   for (const r of rates?.rates ?? []) {
     if (!ids.has(String(r.id))) continue;
-    const line = w.ratesSource(String(r.source || 'reference feed').replace(/_/g, ' '), r.rate_date);
+    const line = w.ratesSource(rateSourceName(r.source), r.rate_date);
     if (!seen.has(line)) { seen.add(line); out.push(line); }
   }
   return out;
