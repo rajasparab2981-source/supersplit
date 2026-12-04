@@ -1,0 +1,31 @@
+slug,name,kind,city_geonames_id,description,gateway_airport_iata,popular_months,tags,active
+goa,Goa,region,1260607,A small coastal state on India's west coast with beaches and Portuguese-era churches and towns.,GOI,,beach|nightlife|heritage,true
+mumbai,Mumbai,city,1275339,A large port city on the Arabian Sea and the capital of Maharashtra.,BOM,,city|nightlife|shopping,true
+delhi,Delhi,city,1273294,"India's capital territory, combining the old walled city with New Delhi.",DEL,,city|heritage|shopping,true
+jaipur,Jaipur,city,1269515,"The capital of Rajasthan, with a walled old city, palaces and hill forts.",JAI,,city|heritage|shopping,true
+udaipur,Udaipur,city,1253986,A lakeside city in southern Rajasthan with palaces around its lakes.,UDR,,city|heritage|family,true
+manali,Manali,city,1263967,A mountain town in the Kullu valley of Himachal Pradesh.,KUU,,hills|nature|family,true
+shimla,Shimla,city,1256237,"The hill capital of Himachal Pradesh, built along a ridge in the Himalayan foothills.",IXC,,hills|heritage|family,true
+kerala,Kerala,region,1273874,"A state on India's south-west coast with backwaters, beaches and hill country.",COK,,nature|beach|hills|family,true
+bengaluru,Bengaluru,city,1277333,The capital of Karnataka and a large city on the Deccan plateau.,BLR,,city|nightlife|shopping,true
+hyderabad,Hyderabad,city,1269843,"The capital of Telangana, with an old city of historic monuments and a modern business district.",HYD,,city|heritage|shopping,true
+rishikesh,Rishikesh,city,1258128,"A town on the Ganges in the Himalayan foothills of Uttarakhand, with ashrams and river activities.",DED,,pilgrimage|nature|hills,true
+varanasi,Varanasi,city,1253405,An old city on the Ganges in Uttar Pradesh with riverside ghats and temples.,VNS,,pilgrimage|heritage|city,true
+srinagar,Srinagar,city,1255634,"A city in the Kashmir valley on Dal Lake, with houseboats and historic gardens.",SXR,,nature|hills|heritage,true
+pondicherry,Pondicherry,city,1259425,A coastal town on the Bay of Bengal with a former French quarter.,MAA,,beach|heritage,true
+andaman,Andaman,island,1259385,An island group in the Bay of Bengal reached through Port Blair.,IXZ,,island|beach|nature,true
+bangkok,Bangkok,city,1609350,"The capital of Thailand, on the Chao Phraya river.",BKK,,city|shopping|nightlife|heritage,true
+phuket,Phuket,island,1151254,"Thailand's largest island, on the Andaman Sea.",HKT,,island|beach|nightlife,true
+bali,Bali,island,1645528,"An Indonesian island with beaches, rice terraces and Hindu temples.",DPS,,island|beach|nature|heritage,true
+dubai,Dubai,city,292223,A city on the Persian Gulf coast of the United Arab Emirates.,DXB,,city|shopping|family,true
+singapore,Singapore,city,1880252,An island city-state at the southern tip of the Malay Peninsula.,SIN,,city|shopping|family,true
+kuala-lumpur,Kuala Lumpur,city,1735161,The capital and largest city of Malaysia.,KUL,,city|shopping|nightlife,true
+vietnam,Vietnam,country,1581130,"A country in South-East Asia stretching along the South China Sea, with Hanoi as its capital.",HAN,,city|heritage|nature|beach,true
+colombo,Colombo,city,1248991,"The largest city of Sri Lanka, on the island's west coast.",CMB,,city|beach|shopping,true
+kathmandu,Kathmandu,city,1283240,"The capital of Nepal, in a valley of temples and historic squares.",KTM,,city|heritage|pilgrimage|hills,true
+london,London,city,2643743,"The capital of the United Kingdom, on the River Thames.",LHR,,city|heritage|shopping|family,true
+paris,Paris,city,2988507,"The capital of France, on the River Seine.",CDG,,city|heritage|shopping,true
+tokyo,Tokyo,city,1850147,The capital of Japan and its largest urban area.,HND,,city|shopping|nightlife|family,true
+maldives,Maldives,country,1282027,"An island country of coral atolls in the Indian Ocean, with Male as its capital.",MLE,,island|beach|nature,true
+hong-kong,Hong Kong,city,1819729,A harbour city and special administrative region on China's south coast.,HKG,,city|shopping|nightlife|family,true
+istanbul,Istanbul,city,745044,"Turkey's largest city, spread across both sides of the Bosphorus.",IST,,city|heritage|shopping,true

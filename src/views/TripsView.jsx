@@ -21,7 +21,7 @@ function TripArt() {
 }
 
 /** All your trips across groups, and the way into the Smart Trip Planner. */
-export function TripsView({ groups, trips, tripTotals, plannedTotals = {}, premium, toast, onOpenPlanner, onGoGroups, onOpenPlan, autoPlan }) {
+export function TripsView({ groups, trips, tripTotals, plannedTotals = {}, premium, toast, onOpenPlanner, onGoGroups, onOpenPlan, autoPlan, onEstimate }) {
   const [planning, setPlanning] = useState(false);
   // Arriving from Home's "Plan a trip": open the form straight away.
   useEffect(() => { if (autoPlan && premium && groups.length > 0) setPlanning(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,8 +50,11 @@ export function TripsView({ groups, trips, tripTotals, plannedTotals = {}, premi
         <span className="trip-hero-ico"><Li.Compass size={24} /></span>
         <h2>Plan the trip before you spend</h2>
         <p>Budget it line by line and day by day. Once you travel, real expenses are tracked against the plan.</p>
-        <button type="button" className="btn trip-hero-btn" onClick={startPlan}><Li.Plus size={18} /> Plan a trip</button>
-        {!premium && <p className="trip-hero-note">Planning is part of Premium. Tracking trip expenses stays free.</p>}
+        <div className="trip-hero-actions">
+          {onEstimate && <button type="button" className="btn trip-hero-btn" onClick={onEstimate}><Li.Compass size={18} /> Estimate a trip cost</button>}
+          <button type="button" className={`btn trip-hero-btn${onEstimate ? ' alt' : ''}`} onClick={startPlan}><Li.Plus size={18} /> Start a blank plan</button>
+        </div>
+        {!premium && <p className="trip-hero-note">Estimating a trip cost is free. Planning is part of Premium. Tracking trip expenses stays free.</p>}
       </section>
 
       {sorted.length === 0 ? (

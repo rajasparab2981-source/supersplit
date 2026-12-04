@@ -10,7 +10,7 @@ import { Bars } from '../ui/charts';
 import { Avatar, ConfirmSheet } from '../ui/primitives';
 
 const money = (n) => fmtINR(n);
-const SOURCE = { user: 'Your estimate', personal_history: 'From your past spending', group_history: 'From past group trips' };
+const SOURCE = { cost_database: 'SplitPro cost data', user: 'Your estimate', personal_history: 'From your past spending', group_history: 'From past group trips' };
 const STATUS = { planning: 'Planning', active: 'In progress', completed: 'Completed' };
 const errText = (e) => (e?.code === 'P0003' ? 'Planning is a Premium feature.' : e?.message || String(e));
 
@@ -42,6 +42,7 @@ function ItemRow({ item, onEdit, onAccept, canEdit }) {
         <span style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
           <span className="bitem-title">{item.label}</span>
           <span className="bitem-sub">{formula}{item.day_date ? ` · ${dayLabel(item.day_date)}` : ''}</span>
+          {item.provenance && <span className="bitem-sub bitem-prov">{item.provenance}</span>}
           <span className="bitem-tags">
             <span className="tag">{SOURCE[item.source] || SOURCE.user}</span>
             {item.booking_status === 'booked' && <span className="tag ok">Booked</span>}

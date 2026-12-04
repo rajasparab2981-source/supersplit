@@ -17,6 +17,7 @@ import { splitEvenly, toPaise, toRupees } from '../lib/money';
 import { setCategories } from '../lib/constants';
 import { todayISO } from '../lib/dates';
 import type { BudgetItem } from '../lib/tripPlan';
+import { clearAllDrafts } from '../travel/estimate/draft';
 import type { Expense, Group, Member, Reactions, Shares, Trip } from '../types';
 
 export const supabase = createClient(builtinConfig.supabaseUrl, builtinConfig.supabaseKey, {
@@ -349,6 +350,7 @@ export const DB = {
     fail(error);
   },
   async signOut(): Promise<void> {
+    clearAllDrafts();   // an unfinished trip estimate never outlives the session
     await supabase.auth.signOut();
   },
   async updateProfile(patch: { display_name?: string; upi_id?: string | null }): Promise<void> {

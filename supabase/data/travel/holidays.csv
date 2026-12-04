@@ -1,0 +1,502 @@
+country_code,holiday_date,name,tentative,source_slug
+IN,2026-12-25,Christmas,false,python-holidays
+IN,2027-01-26,Republic Day,false,python-holidays
+IN,2027-03-06,Maha Shivaratri,false,python-holidays
+IN,2027-03-10,Eid al-Fitr,true,python-holidays
+IN,2027-03-22,Holi,false,python-holidays
+IN,2027-03-26,Good Friday,false,python-holidays
+IN,2027-04-14,Dr. B. R. Ambedkar's Birthday,false,python-holidays
+IN,2027-04-15,Ram Navami,false,python-holidays
+IN,2027-04-18,Mahavira's Birthday,false,python-holidays
+IN,2027-05-17,Eid al-Adha,true,python-holidays
+IN,2027-05-20,Buddha Purnima,false,python-holidays
+IN,2027-06-16,Ashura,true,python-holidays
+IN,2027-08-15,Independence Day,false,python-holidays
+IN,2027-08-15,Prophet's Birthday,true,python-holidays
+IN,2027-08-25,Janmashtami (Vaishnava),false,python-holidays
+IN,2027-10-02,Mahatma Gandhi's Birthday,false,python-holidays
+IN,2027-10-09,Dussehra,false,python-holidays
+IN,2027-10-29,Diwali,false,python-holidays
+IN,2027-11-14,Guru Nanak's Birthday,false,python-holidays
+IN,2027-12-25,Christmas,false,python-holidays
+IN,2028-01-26,Republic Day,false,python-holidays
+IN,2028-02-23,Maha Shivaratri,false,python-holidays
+IN,2028-02-27,Eid al-Fitr,true,python-holidays
+IN,2028-03-11,Holi,false,python-holidays
+IN,2028-04-03,Ram Navami,false,python-holidays
+IN,2028-04-07,Mahavira's Birthday,false,python-holidays
+IN,2028-04-14,Dr. B. R. Ambedkar's Birthday,false,python-holidays
+IN,2028-04-14,Good Friday,false,python-holidays
+IN,2028-05-06,Eid al-Adha,true,python-holidays
+IN,2028-05-08,Buddha Purnima,false,python-holidays
+IN,2028-06-04,Ashura,true,python-holidays
+IN,2028-08-04,Prophet's Birthday,true,python-holidays
+IN,2028-08-13,Janmashtami (Vaishnava),false,python-holidays
+IN,2028-08-15,Independence Day,false,python-holidays
+IN,2028-09-27,Dussehra,false,python-holidays
+IN,2028-10-02,Mahatma Gandhi's Birthday,false,python-holidays
+IN,2028-10-17,Diwali,false,python-holidays
+IN,2028-11-02,Guru Nanak's Birthday,false,python-holidays
+IN,2028-12-25,Christmas,false,python-holidays
+TH,2026-12-05,HM King Bhumibol Adulyadej the Great's Birthday,false,python-holidays
+TH,2026-12-05,National Day,false,python-holidays
+TH,2026-12-05,National Father's Day,false,python-holidays
+TH,2026-12-07,HM King Bhumibol Adulyadej the Great's Birthday (in lieu),false,python-holidays
+TH,2026-12-07,National Day (in lieu),false,python-holidays
+TH,2026-12-07,National Father's Day (in lieu),false,python-holidays
+TH,2026-12-10,Constitution Day,false,python-holidays
+TH,2026-12-31,New Year's Eve,false,python-holidays
+TH,2027-01-01,New Year's Day,false,python-holidays
+TH,2027-01-09,National Children's Day,false,python-holidays
+TH,2027-02-21,Makha Bucha,false,python-holidays
+TH,2027-02-22,Makha Bucha (in lieu),false,python-holidays
+TH,2027-04-06,Chakri Memorial Day,false,python-holidays
+TH,2027-04-13,Songkran Festival,false,python-holidays
+TH,2027-04-14,Songkran Festival,false,python-holidays
+TH,2027-04-15,Songkran Festival,false,python-holidays
+TH,2027-05-01,National Labor Day,false,python-holidays
+TH,2027-05-03,National Labor Day (in lieu),false,python-holidays
+TH,2027-05-04,Coronation Day,false,python-holidays
+TH,2027-05-20,Visakha Bucha,false,python-holidays
+TH,2027-06-03,HM Queen Suthida's Birthday,false,python-holidays
+TH,2027-07-18,Asarnha Bucha,false,python-holidays
+TH,2027-07-19,Buddhist Lent Day,false,python-holidays
+TH,2027-07-20,Asarnha Bucha (in lieu),false,python-holidays
+TH,2027-07-28,HM King Maha Vajiralongkorn's Birthday,false,python-holidays
+TH,2027-08-12,HM Queen Sirikit The Queen Mother's Birthday,false,python-holidays
+TH,2027-08-12,National Mother's Day,false,python-holidays
+TH,2027-10-13,HM King Bhumibol Adulyadej Memorial Day,false,python-holidays
+TH,2027-10-23,HM King Chulalongkorn Memorial Day,false,python-holidays
+TH,2027-10-25,HM King Chulalongkorn Memorial Day (in lieu),false,python-holidays
+TH,2027-12-05,HM King Bhumibol Adulyadej the Great's Birthday,false,python-holidays
+TH,2027-12-05,National Day,false,python-holidays
+TH,2027-12-05,National Father's Day,false,python-holidays
+TH,2027-12-06,HM King Bhumibol Adulyadej the Great's Birthday (in lieu),false,python-holidays
+TH,2027-12-06,National Day (in lieu),false,python-holidays
+TH,2027-12-06,National Father's Day (in lieu),false,python-holidays
+TH,2027-12-10,Constitution Day,false,python-holidays
+TH,2027-12-31,New Year's Eve,false,python-holidays
+TH,2028-01-01,New Year's Day,false,python-holidays
+TH,2028-01-03,New Year's Day (in lieu),false,python-holidays
+TH,2028-01-08,National Children's Day,false,python-holidays
+TH,2028-02-10,Makha Bucha,false,python-holidays
+TH,2028-04-06,Chakri Memorial Day,false,python-holidays
+TH,2028-04-13,Songkran Festival,false,python-holidays
+TH,2028-04-14,Songkran Festival,false,python-holidays
+TH,2028-04-15,Songkran Festival,false,python-holidays
+TH,2028-04-17,Songkran Festival (in lieu),false,python-holidays
+TH,2028-05-01,National Labor Day,false,python-holidays
+TH,2028-05-04,Coronation Day,false,python-holidays
+TH,2028-05-08,Visakha Bucha,false,python-holidays
+TH,2028-06-03,HM Queen Suthida's Birthday,false,python-holidays
+TH,2028-06-05,HM Queen Suthida's Birthday (in lieu),false,python-holidays
+TH,2028-07-06,Asarnha Bucha,false,python-holidays
+TH,2028-07-07,Buddhist Lent Day,false,python-holidays
+TH,2028-07-28,HM King Maha Vajiralongkorn's Birthday,false,python-holidays
+TH,2028-08-12,HM Queen Sirikit The Queen Mother's Birthday,false,python-holidays
+TH,2028-08-12,National Mother's Day,false,python-holidays
+TH,2028-08-14,HM Queen Sirikit The Queen Mother's Birthday (in lieu),false,python-holidays
+TH,2028-08-14,National Mother's Day (in lieu),false,python-holidays
+TH,2028-10-13,HM King Bhumibol Adulyadej Memorial Day,false,python-holidays
+TH,2028-10-23,HM King Chulalongkorn Memorial Day,false,python-holidays
+TH,2028-12-05,HM King Bhumibol Adulyadej the Great's Birthday,false,python-holidays
+TH,2028-12-05,National Day,false,python-holidays
+TH,2028-12-05,National Father's Day,false,python-holidays
+TH,2028-12-10,Constitution Day,false,python-holidays
+TH,2028-12-11,Constitution Day (in lieu),false,python-holidays
+TH,2028-12-31,New Year's Eve,false,python-holidays
+ID,2026-12-25,Christmas Day,false,python-holidays
+ID,2027-01-01,New Year's Day,false,python-holidays
+ID,2027-01-05,Isra' and Mi'raj,false,python-holidays
+ID,2027-02-06,Lunar New Year,false,python-holidays
+ID,2027-03-08,Day of Silence,false,python-holidays
+ID,2027-03-10,Eid al-Fitr,true,python-holidays
+ID,2027-03-11,Eid al-Fitr Second Day,true,python-holidays
+ID,2027-03-26,Good Friday,false,python-holidays
+ID,2027-03-28,Easter Sunday,false,python-holidays
+ID,2027-05-01,International Labor Day,false,python-holidays
+ID,2027-05-06,Ascension Day,false,python-holidays
+ID,2027-05-17,Eid al-Adha,true,python-holidays
+ID,2027-05-20,Vesak Day,false,python-holidays
+ID,2027-06-01,Pancasila Day,false,python-holidays
+ID,2027-06-06,Islamic New Year,false,python-holidays
+ID,2027-08-15,Prophet's Birthday,false,python-holidays
+ID,2027-08-17,Independence Day,false,python-holidays
+ID,2027-12-25,Christmas Day,false,python-holidays
+ID,2027-12-26,Isra' and Mi'raj,false,python-holidays
+ID,2028-01-01,New Year's Day,false,python-holidays
+ID,2028-01-26,Lunar New Year,true,python-holidays
+ID,2028-02-27,Eid al-Fitr,true,python-holidays
+ID,2028-02-28,Eid al-Fitr Second Day,true,python-holidays
+ID,2028-03-26,Day of Silence,false,python-holidays
+ID,2028-04-14,Good Friday,false,python-holidays
+ID,2028-04-16,Easter Sunday,false,python-holidays
+ID,2028-05-01,International Labor Day,false,python-holidays
+ID,2028-05-05,Eid al-Adha,true,python-holidays
+ID,2028-05-09,Vesak Day,true,python-holidays
+ID,2028-05-25,Ascension Day,false,python-holidays
+ID,2028-05-26,Islamic New Year,true,python-holidays
+ID,2028-06-01,Pancasila Day,false,python-holidays
+ID,2028-08-04,Prophet's Birthday,true,python-holidays
+ID,2028-08-17,Independence Day,false,python-holidays
+ID,2028-12-14,Isra' and Mi'raj,true,python-holidays
+ID,2028-12-25,Christmas Day,false,python-holidays
+AE,2026-12-02,National Day,false,python-holidays
+AE,2026-12-03,National Day,false,python-holidays
+AE,2027-01-01,New Year's Day,false,python-holidays
+AE,2027-03-09,Eid al-Fitr,true,python-holidays
+AE,2027-03-10,Eid al-Fitr Holiday,true,python-holidays
+AE,2027-03-11,Eid al-Fitr Holiday,true,python-holidays
+AE,2027-05-15,Day of Arafah,true,python-holidays
+AE,2027-05-16,Eid al-Adha,true,python-holidays
+AE,2027-05-17,Eid al-Adha Holiday,true,python-holidays
+AE,2027-05-18,Eid al-Adha Holiday,true,python-holidays
+AE,2027-06-06,Islamic New Year,true,python-holidays
+AE,2027-08-14,Prophet's Birthday,true,python-holidays
+AE,2027-12-02,National Day,false,python-holidays
+AE,2027-12-03,National Day,false,python-holidays
+AE,2028-01-01,New Year's Day,false,python-holidays
+AE,2028-02-26,Eid al-Fitr,true,python-holidays
+AE,2028-02-27,Eid al-Fitr Holiday,true,python-holidays
+AE,2028-02-28,Eid al-Fitr Holiday,true,python-holidays
+AE,2028-05-04,Day of Arafah,true,python-holidays
+AE,2028-05-05,Eid al-Adha,true,python-holidays
+AE,2028-05-06,Eid al-Adha Holiday,true,python-holidays
+AE,2028-05-07,Eid al-Adha Holiday,true,python-holidays
+AE,2028-05-25,Islamic New Year,true,python-holidays
+AE,2028-08-03,Prophet's Birthday,true,python-holidays
+AE,2028-12-02,National Day,false,python-holidays
+AE,2028-12-03,National Day,false,python-holidays
+SG,2026-12-25,Christmas Day,false,python-holidays
+SG,2027-01-01,New Year's Day,false,python-holidays
+SG,2027-02-06,Chinese New Year,false,python-holidays
+SG,2027-02-07,Chinese New Year,false,python-holidays
+SG,2027-02-08,Chinese New Year (observed),false,python-holidays
+SG,2027-03-10,Eid al-Fitr,false,python-holidays
+SG,2027-03-26,Good Friday,false,python-holidays
+SG,2027-05-01,Labor Day,false,python-holidays
+SG,2027-05-17,Eid al-Adha,false,python-holidays
+SG,2027-05-20,Vesak Day,false,python-holidays
+SG,2027-08-09,National Day,false,python-holidays
+SG,2027-10-28,Diwali,false,python-holidays
+SG,2027-12-25,Christmas Day,false,python-holidays
+SG,2028-01-01,New Year's Day,false,python-holidays
+SG,2028-01-26,Chinese New Year,true,python-holidays
+SG,2028-01-27,Chinese New Year,true,python-holidays
+SG,2028-02-27,Eid al-Fitr,true,python-holidays
+SG,2028-02-28,Eid al-Fitr (observed),true,python-holidays
+SG,2028-04-14,Good Friday,false,python-holidays
+SG,2028-05-01,Labor Day,false,python-holidays
+SG,2028-05-05,Eid al-Adha,true,python-holidays
+SG,2028-05-09,Vesak Day,true,python-holidays
+SG,2028-08-09,National Day,false,python-holidays
+SG,2028-11-15,Diwali,false,python-holidays
+SG,2028-12-25,Christmas Day,false,python-holidays
+MY,2026-12-25,Christmas Day,false,python-holidays
+MY,2027-02-06,Chinese New Year,false,python-holidays
+MY,2027-02-07,Chinese New Year (Second Day),false,python-holidays
+MY,2027-02-08,Chinese New Year (Second Day) (observed),false,python-holidays
+MY,2027-03-10,Eid al-Fitr,false,python-holidays
+MY,2027-03-11,Eid al-Fitr (Second Day),false,python-holidays
+MY,2027-05-01,Labor Day,false,python-holidays
+MY,2027-05-17,Eid al-Adha,false,python-holidays
+MY,2027-05-20,Vesak Day,false,python-holidays
+MY,2027-06-06,Islamic New Year,false,python-holidays
+MY,2027-06-07,Birthday of HM Yang di-Pertuan Agong,false,python-holidays
+MY,2027-08-15,Prophet Muhammad's Birthday,false,python-holidays
+MY,2027-08-16,Prophet Muhammad's Birthday (observed),false,python-holidays
+MY,2027-08-31,National Day,false,python-holidays
+MY,2027-09-16,Malaysia Day,false,python-holidays
+MY,2027-12-25,Christmas Day,false,python-holidays
+MY,2028-01-26,Chinese New Year,true,python-holidays
+MY,2028-01-27,Chinese New Year (Second Day),true,python-holidays
+MY,2028-02-27,Eid al-Fitr,true,python-holidays
+MY,2028-02-28,Eid al-Fitr (Second Day),true,python-holidays
+MY,2028-02-29,Eid al-Fitr (observed),true,python-holidays
+MY,2028-05-01,Labor Day,false,python-holidays
+MY,2028-05-05,Eid al-Adha,true,python-holidays
+MY,2028-05-09,Vesak Day,true,python-holidays
+MY,2028-05-26,Islamic New Year,true,python-holidays
+MY,2028-06-05,Birthday of HM Yang di-Pertuan Agong,false,python-holidays
+MY,2028-08-04,Prophet Muhammad's Birthday,true,python-holidays
+MY,2028-08-31,National Day,false,python-holidays
+MY,2028-09-16,Malaysia Day,false,python-holidays
+MY,2028-12-25,Christmas Day,false,python-holidays
+VN,2027-01-01,New Year's Day,false,python-holidays
+VN,2027-02-04,29 of Lunar New Year,false,python-holidays
+VN,2027-02-05,Lunar New Year's Eve,false,python-holidays
+VN,2027-02-06,Lunar New Year,false,python-holidays
+VN,2027-02-07,Second Day of Lunar New Year,false,python-holidays
+VN,2027-02-08,Third Day of Lunar New Year,false,python-holidays
+VN,2027-02-09,Fourth Day of Lunar New Year,false,python-holidays
+VN,2027-02-10,Fifth Day of Lunar New Year,false,python-holidays
+VN,2027-04-16,Hung Kings' Commemoration Day,false,python-holidays
+VN,2027-04-30,Liberation Day/Reunification Day,false,python-holidays
+VN,2027-05-01,International Labor Day,false,python-holidays
+VN,2027-05-03,International Labor Day (observed),false,python-holidays
+VN,2027-09-02,National Day,false,python-holidays
+VN,2027-09-03,National Day,false,python-holidays
+VN,2027-11-24,Vietnam Cultural Day,false,python-holidays
+VN,2028-01-01,New Year's Day,false,python-holidays
+VN,2028-01-03,New Year's Day (observed),false,python-holidays
+VN,2028-01-24,29 of Lunar New Year,false,python-holidays
+VN,2028-01-25,Lunar New Year's Eve,false,python-holidays
+VN,2028-01-26,Lunar New Year,false,python-holidays
+VN,2028-01-27,Second Day of Lunar New Year,false,python-holidays
+VN,2028-01-28,Third Day of Lunar New Year,false,python-holidays
+VN,2028-01-29,Fourth Day of Lunar New Year,false,python-holidays
+VN,2028-04-04,Hung Kings' Commemoration Day,false,python-holidays
+VN,2028-04-30,Liberation Day/Reunification Day,false,python-holidays
+VN,2028-05-01,International Labor Day,false,python-holidays
+VN,2028-05-02,Liberation Day/Reunification Day (observed),false,python-holidays
+VN,2028-09-01,National Day,false,python-holidays
+VN,2028-09-02,National Day,false,python-holidays
+VN,2028-09-04,National Day (observed),false,python-holidays
+VN,2028-11-24,Vietnam Cultural Day,false,python-holidays
+LK,2026-12-23,Unduvap Full Moon Poya Day,false,python-holidays
+LK,2026-12-25,Christmas Day,false,python-holidays
+NP,2026-12-25,Christmas Day,false,python-holidays
+NP,2026-12-30,Tamu Lhochhar,false,python-holidays
+NP,2027-01-11,Prithvi Jayanti,false,python-holidays
+NP,2027-01-15,Maghe Sankranti,false,python-holidays
+NP,2027-01-29,Martyr's Day,false,python-holidays
+NP,2027-02-07,Gyalpo Lhosar,false,python-holidays
+NP,2027-02-07,Sonam Lhochhar,false,python-holidays
+NP,2027-02-19,National Democracy Day,false,python-holidays
+NP,2027-03-06,Maha Shivaratri,false,python-holidays
+NP,2027-03-08,International Women's Day,false,python-holidays
+NP,2027-03-10,Eid al-Fitr,true,python-holidays
+NP,2027-03-21,Fagu Poornima,false,python-holidays
+NP,2027-03-22,Fagu Poornima (Terai),false,python-holidays
+NP,2027-04-14,Nepali New Year,false,python-holidays
+NP,2027-04-15,Ram Navami,false,python-holidays
+NP,2027-05-01,International Labor Day,false,python-holidays
+NP,2027-05-17,Eid al-Adha,true,python-holidays
+NP,2027-05-20,Buddha Jayanti,false,python-holidays
+NP,2027-05-29,Republic Day,false,python-holidays
+NP,2027-08-17,Janai Poornima,false,python-holidays
+NP,2027-08-25,Shree Krishna Janmashtami,false,python-holidays
+NP,2027-09-19,Constitution Day,false,python-holidays
+NP,2027-09-30,Ghatasthapana,false,python-holidays
+NP,2027-10-06,Fulpati,false,python-holidays
+NP,2027-10-07,Maha Ashtami,false,python-holidays
+NP,2027-10-08,Maha Navami,false,python-holidays
+NP,2027-10-09,Bijaya Dashami,false,python-holidays
+NP,2027-10-10,Ekadashi (Dashain),false,python-holidays
+NP,2027-10-11,Duwadashi (Dashain),false,python-holidays
+NP,2027-10-29,Gai Tihar,false,python-holidays
+NP,2027-10-29,Laxmi Pooja,false,python-holidays
+NP,2027-10-30,Gobardhan Pooja,false,python-holidays
+NP,2027-10-30,Mha Pooja,false,python-holidays
+NP,2027-10-31,Bhai Tika,false,python-holidays
+NP,2027-11-04,Chhath Parva,false,python-holidays
+NP,2027-12-25,Christmas Day,false,python-holidays
+NP,2027-12-30,Tamu Lhochhar,false,python-holidays
+NP,2028-01-11,Prithvi Jayanti,false,python-holidays
+NP,2028-01-15,Maghe Sankranti,false,python-holidays
+NP,2028-01-29,Martyr's Day,false,python-holidays
+NP,2028-02-19,National Democracy Day,false,python-holidays
+NP,2028-02-23,Maha Shivaratri,false,python-holidays
+NP,2028-02-26,Gyalpo Lhosar,false,python-holidays
+NP,2028-02-26,Sonam Lhochhar,false,python-holidays
+NP,2028-02-27,Eid al-Fitr,true,python-holidays
+NP,2028-03-08,International Women's Day,false,python-holidays
+NP,2028-03-10,Fagu Poornima,false,python-holidays
+NP,2028-03-11,Fagu Poornima (Terai),false,python-holidays
+NP,2028-04-03,Ram Navami,false,python-holidays
+NP,2028-04-13,Nepali New Year,false,python-holidays
+NP,2028-05-01,International Labor Day,false,python-holidays
+NP,2028-05-06,Eid al-Adha,true,python-holidays
+NP,2028-05-08,Buddha Jayanti,false,python-holidays
+NP,2028-05-28,Republic Day,false,python-holidays
+NP,2028-08-05,Janai Poornima,false,python-holidays
+NP,2028-08-13,Shree Krishna Janmashtami,false,python-holidays
+NP,2028-09-18,Constitution Day,false,python-holidays
+NP,2028-09-19,Ghatasthapana,false,python-holidays
+NP,2028-09-25,Fulpati,false,python-holidays
+NP,2028-09-26,Maha Ashtami,false,python-holidays
+NP,2028-09-26,Maha Navami,false,python-holidays
+NP,2028-09-27,Bijaya Dashami,false,python-holidays
+NP,2028-09-28,Ekadashi (Dashain),false,python-holidays
+NP,2028-09-29,Duwadashi (Dashain),false,python-holidays
+NP,2028-10-17,Gai Tihar,false,python-holidays
+NP,2028-10-17,Laxmi Pooja,false,python-holidays
+NP,2028-10-18,Gobardhan Pooja,false,python-holidays
+NP,2028-10-18,Mha Pooja,false,python-holidays
+NP,2028-10-19,Bhai Tika,false,python-holidays
+NP,2028-10-23,Chhath Parva,false,python-holidays
+NP,2028-12-25,Christmas Day,false,python-holidays
+NP,2028-12-30,Tamu Lhochhar,false,python-holidays
+GB,2026-12-25,Christmas Day,false,python-holidays
+GB,2026-12-26,Boxing Day,false,python-holidays
+GB,2026-12-28,Boxing Day (observed),false,python-holidays
+GB,2027-01-01,New Year's Day,false,python-holidays
+GB,2027-03-26,Good Friday,false,python-holidays
+GB,2027-05-03,May Day,false,python-holidays
+GB,2027-05-31,Spring Bank Holiday,false,python-holidays
+GB,2027-12-25,Christmas Day,false,python-holidays
+GB,2027-12-26,Boxing Day,false,python-holidays
+GB,2027-12-27,Christmas Day (observed),false,python-holidays
+GB,2027-12-28,Boxing Day (observed),false,python-holidays
+GB,2028-01-01,New Year's Day,false,python-holidays
+GB,2028-01-03,New Year's Day (observed),false,python-holidays
+GB,2028-04-14,Good Friday,false,python-holidays
+GB,2028-05-01,May Day,false,python-holidays
+GB,2028-05-29,Spring Bank Holiday,false,python-holidays
+GB,2028-12-25,Christmas Day,false,python-holidays
+GB,2028-12-26,Boxing Day,false,python-holidays
+FR,2026-12-25,Christmas Day,false,python-holidays
+FR,2027-01-01,New Year's Day,false,python-holidays
+FR,2027-03-29,Easter Monday,false,python-holidays
+FR,2027-05-01,Labor Day,false,python-holidays
+FR,2027-05-06,Ascension Day,false,python-holidays
+FR,2027-05-08,Victory Day,false,python-holidays
+FR,2027-05-17,Pentecost Monday,false,python-holidays
+FR,2027-07-14,National Day,false,python-holidays
+FR,2027-08-15,Assumption Day,false,python-holidays
+FR,2027-11-01,All Saints' Day,false,python-holidays
+FR,2027-11-11,Armistice Day,false,python-holidays
+FR,2027-12-25,Christmas Day,false,python-holidays
+FR,2028-01-01,New Year's Day,false,python-holidays
+FR,2028-04-17,Easter Monday,false,python-holidays
+FR,2028-05-01,Labor Day,false,python-holidays
+FR,2028-05-08,Victory Day,false,python-holidays
+FR,2028-05-25,Ascension Day,false,python-holidays
+FR,2028-06-05,Pentecost Monday,false,python-holidays
+FR,2028-07-14,National Day,false,python-holidays
+FR,2028-08-15,Assumption Day,false,python-holidays
+FR,2028-11-01,All Saints' Day,false,python-holidays
+FR,2028-11-11,Armistice Day,false,python-holidays
+FR,2028-12-25,Christmas Day,false,python-holidays
+JP,2027-01-01,New Year's Day,false,python-holidays
+JP,2027-01-11,Coming of Age Day,false,python-holidays
+JP,2027-02-11,Foundation Day,false,python-holidays
+JP,2027-02-23,Emperor's Birthday,false,python-holidays
+JP,2027-03-21,Vernal Equinox Day,false,python-holidays
+JP,2027-03-22,Substitute Holiday,false,python-holidays
+JP,2027-04-29,Showa Day,false,python-holidays
+JP,2027-05-03,Constitution Day,false,python-holidays
+JP,2027-05-04,Greenery Day,false,python-holidays
+JP,2027-05-05,Children's Day,false,python-holidays
+JP,2027-07-19,Marine Day,false,python-holidays
+JP,2027-08-11,Mountain Day,false,python-holidays
+JP,2027-09-20,Respect for the Aged Day,false,python-holidays
+JP,2027-09-23,Autumnal Equinox Day,false,python-holidays
+JP,2027-10-11,Sports Day,false,python-holidays
+JP,2027-11-03,Culture Day,false,python-holidays
+JP,2027-11-23,Labor Thanksgiving Day,false,python-holidays
+JP,2028-01-01,New Year's Day,false,python-holidays
+JP,2028-01-10,Coming of Age Day,false,python-holidays
+JP,2028-02-11,Foundation Day,false,python-holidays
+JP,2028-02-23,Emperor's Birthday,false,python-holidays
+JP,2028-03-20,Vernal Equinox Day,false,python-holidays
+JP,2028-04-29,Showa Day,false,python-holidays
+JP,2028-05-03,Constitution Day,false,python-holidays
+JP,2028-05-04,Greenery Day,false,python-holidays
+JP,2028-05-05,Children's Day,false,python-holidays
+JP,2028-07-17,Marine Day,false,python-holidays
+JP,2028-08-11,Mountain Day,false,python-holidays
+JP,2028-09-18,Respect for the Aged Day,false,python-holidays
+JP,2028-09-22,Autumnal Equinox Day,false,python-holidays
+JP,2028-10-09,Sports Day,false,python-holidays
+JP,2028-11-03,Culture Day,false,python-holidays
+JP,2028-11-23,Labor Thanksgiving Day,false,python-holidays
+MV,2027-01-01,New Year's Day,false,python-holidays
+MV,2027-02-08,First Day of Ramadan,true,python-holidays
+MV,2027-03-09,Eid al-Fitr,true,python-holidays
+MV,2027-03-10,Eid al-Fitr Holiday,true,python-holidays
+MV,2027-03-11,Eid al-Fitr Holiday,true,python-holidays
+MV,2027-05-01,International Worker's Day,false,python-holidays
+MV,2027-05-15,Day of Arafah,true,python-holidays
+MV,2027-05-16,Eid al-Adha,true,python-holidays
+MV,2027-05-17,Eid al-Adha Holiday,true,python-holidays
+MV,2027-05-18,Eid al-Adha Holiday,true,python-holidays
+MV,2027-05-19,Eid al-Adha Holiday,true,python-holidays
+MV,2027-06-06,Islamic New Year,true,python-holidays
+MV,2027-07-26,Independence Day,false,python-holidays
+MV,2027-08-03,National Day,true,python-holidays
+MV,2027-08-14,Prophet's Birthday,true,python-holidays
+MV,2027-09-02,The Day Maldives Embraced Islam,true,python-holidays
+MV,2027-11-03,Victory Day,false,python-holidays
+MV,2027-11-11,Republic Day,false,python-holidays
+MV,2028-01-01,New Year's Day,false,python-holidays
+MV,2028-01-28,First Day of Ramadan,true,python-holidays
+MV,2028-02-26,Eid al-Fitr,true,python-holidays
+MV,2028-02-27,Eid al-Fitr Holiday,true,python-holidays
+MV,2028-02-28,Eid al-Fitr Holiday,true,python-holidays
+MV,2028-05-01,International Worker's Day,false,python-holidays
+MV,2028-05-04,Day of Arafah,true,python-holidays
+MV,2028-05-05,Eid al-Adha,true,python-holidays
+MV,2028-05-06,Eid al-Adha Holiday,true,python-holidays
+MV,2028-05-07,Eid al-Adha Holiday,true,python-holidays
+MV,2028-05-08,Eid al-Adha Holiday,true,python-holidays
+MV,2028-05-25,Islamic New Year,true,python-holidays
+MV,2028-07-23,National Day,true,python-holidays
+MV,2028-07-26,Independence Day,false,python-holidays
+MV,2028-08-03,Prophet's Birthday,true,python-holidays
+MV,2028-08-22,The Day Maldives Embraced Islam,true,python-holidays
+MV,2028-11-03,Victory Day,false,python-holidays
+MV,2028-11-11,Republic Day,false,python-holidays
+HK,2026-12-25,Christmas Day,false,python-holidays
+HK,2026-12-26,The first weekday after Christmas Day,false,python-holidays
+HK,2027-01-01,New Year's Day,false,python-holidays
+HK,2027-02-06,Chinese New Year,false,python-holidays
+HK,2027-02-08,The third day of Chinese New Year,false,python-holidays
+HK,2027-02-09,The fourth day of Chinese New Year,false,python-holidays
+HK,2027-03-29,Easter Monday,false,python-holidays
+HK,2027-04-05,Tomb-Sweeping Day,false,python-holidays
+HK,2027-05-01,Labor Day,false,python-holidays
+HK,2027-05-13,The Buddha's Birthday,false,python-holidays
+HK,2027-06-09,Dragon Boat Festival,false,python-holidays
+HK,2027-07-01,Hong Kong S.A.R. Establishment Day,false,python-holidays
+HK,2027-09-16,The Day following Mid-Autumn Festival,false,python-holidays
+HK,2027-10-01,National Day,false,python-holidays
+HK,2027-10-08,Double Ninth Festival,false,python-holidays
+HK,2027-12-25,Christmas Day,false,python-holidays
+HK,2027-12-27,The first weekday after Christmas Day,false,python-holidays
+HK,2028-01-01,New Year's Day,false,python-holidays
+HK,2028-01-26,Chinese New Year,false,python-holidays
+HK,2028-01-27,The second day of Chinese New Year,false,python-holidays
+HK,2028-01-28,The third day of Chinese New Year,false,python-holidays
+HK,2028-04-04,Tomb-Sweeping Day,false,python-holidays
+HK,2028-04-14,Good Friday,false,python-holidays
+HK,2028-04-17,Easter Monday,false,python-holidays
+HK,2028-05-01,Labor Day,false,python-holidays
+HK,2028-05-02,The Buddha's Birthday,false,python-holidays
+HK,2028-05-28,Dragon Boat Festival,false,python-holidays
+HK,2028-05-29,Dragon Boat Festival (observed),false,python-holidays
+HK,2028-07-01,Hong Kong S.A.R. Establishment Day,false,python-holidays
+HK,2028-10-01,National Day,false,python-holidays
+HK,2028-10-02,National Day (observed),false,python-holidays
+HK,2028-10-04,The Day following Mid-Autumn Festival,false,python-holidays
+HK,2028-10-26,Double Ninth Festival,false,python-holidays
+HK,2028-12-25,Christmas Day,false,python-holidays
+HK,2028-12-26,The first weekday after Christmas Day,false,python-holidays
+TR,2027-01-01,New Year's Day,false,python-holidays
+TR,2027-03-09,Eid al-Fitr,false,python-holidays
+TR,2027-03-10,Eid al-Fitr,false,python-holidays
+TR,2027-03-11,Eid al-Fitr,false,python-holidays
+TR,2027-04-23,National Sovereignty and Children's Day,false,python-holidays
+TR,2027-05-01,Labor and Solidarity Day,false,python-holidays
+TR,2027-05-16,Eid al-Adha,false,python-holidays
+TR,2027-05-17,Eid al-Adha,false,python-holidays
+TR,2027-05-18,Eid al-Adha,false,python-holidays
+TR,2027-05-19,"Commemoration of Atatürk, Youth and Sports Day",false,python-holidays
+TR,2027-05-19,Eid al-Adha,false,python-holidays
+TR,2027-07-15,Democracy and National Unity Day,false,python-holidays
+TR,2027-08-30,Victory Day,false,python-holidays
+TR,2027-10-29,Republic Day,false,python-holidays
+TR,2028-01-01,New Year's Day,false,python-holidays
+TR,2028-02-26,Eid al-Fitr,false,python-holidays
+TR,2028-02-27,Eid al-Fitr,false,python-holidays
+TR,2028-02-28,Eid al-Fitr,false,python-holidays
+TR,2028-04-23,National Sovereignty and Children's Day,false,python-holidays
+TR,2028-05-01,Labor and Solidarity Day,false,python-holidays
+TR,2028-05-05,Eid al-Adha,false,python-holidays
+TR,2028-05-06,Eid al-Adha,false,python-holidays
+TR,2028-05-07,Eid al-Adha,false,python-holidays
+TR,2028-05-08,Eid al-Adha,false,python-holidays
+TR,2028-05-19,"Commemoration of Atatürk, Youth and Sports Day",false,python-holidays
+TR,2028-07-15,Democracy and National Unity Day,false,python-holidays
+TR,2028-08-30,Victory Day,false,python-holidays
+TR,2028-10-29,Republic Day,false,python-holidays
