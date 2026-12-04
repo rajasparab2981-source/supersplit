@@ -34,6 +34,7 @@ import { TripView } from './views/TripView';
 import { AdminView } from './travel/admin/AdminView';
 import { ErrorBoundary } from './travel/ErrorBoundary';
 import { EstimateView } from './travel/estimate/EstimateView';
+import { SourcesListScreen } from './travel/SourcesListScreen';
 import { activeTabFor, backTargetFor } from './views/shellNav';
 
 const JOIN_KEY = 'splitpro_pending_join';
@@ -413,6 +414,7 @@ export function App() {
   else if (view.name === 'group')  headerProps = { ...baseHeader, title: currentGroup?.name || 'Group', subtitle: null, onBack: () => setView({ name: 'groups' }) };
   else if (view.name === 'planner') headerProps = { ...baseHeader, title: currentTrip?.name || 'Trip', subtitle: 'Trip plan', onBack: () => setView({ name: 'trips' }) };
   else if (view.name === 'admin')  headerProps = { ...baseHeader, title: 'Cost data', subtitle: null, onBack: () => setView({ name: 'profile' }) };
+  else if (view.name === 'sources') headerProps = { ...baseHeader, title: 'Data sources', subtitle: null, onBack: () => setView(backTargetFor(view)) };
   else if (view.name === 'estimate') headerProps = { ...baseHeader, title: 'Plan my trip', subtitle: null, onBack: () => setView(backTargetFor(view)) };
   else                              headerProps = { ...baseHeader, title: currentTrip?.name || 'Trip', subtitle: currentGroup?.name, onBack: () => setView(
     view.from === 'planner' ? { name: 'planner', groupId: currentGroup.id, tripId: currentTrip.id }
@@ -467,7 +469,9 @@ export function App() {
           <AnalyticsView expenses={snap.expenses || []} selfMap={selfMap} groups={groups} trips={snap.trips || []}
             groupSummaries={groupSummaries} premium={DB.isPremium()} toast={toast} onOpenPlan={openPremium} />
         )}
-        {view.name === 'profile' && <ProfileView plan={plan} toast={toast} onOpenPlan={openPremium} onOpenAdmin={() => { setView({ name: 'admin' }); window.scrollTo(0, 0); }} />}
+        {view.name === 'profile' && <ProfileView plan={plan} toast={toast} onOpenPlan={openPremium} onOpenAdmin={() => { setView({ name: 'admin' }); window.scrollTo(0, 0); }}
+          onOpenSources={() => { setView({ name: 'sources' }); window.scrollTo(0, 0); }} />}
+        {view.name === 'sources' && <ErrorBoundary onBack={() => setView({ name: 'profile' })}><SourcesListScreen onBack={() => setView({ name: 'profile' })} /></ErrorBoundary>}
         {view.name === 'admin' && <ErrorBoundary onBack={() => setView({ name: 'profile' })}><AdminView toast={toast} /></ErrorBoundary>}
         {view.name === 'premium' && <PremiumView plan={plan} />}
         {view.name === 'groups' && (

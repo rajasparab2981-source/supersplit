@@ -1,6 +1,8 @@
 -- Live behaviour check against a real Supabase project (staging).
 -- Everything runs in ONE transaction that is ROLLED BACK: nothing is kept.
--- Run:  npx supabase db query --remote -f supabase/tests/staging-smoke.sql
+-- Run:  npx supabase db query --remote=zsvahcukfzilsvxdsilv --yes -f supabase/tests/staging-smoke.sql
+-- Always name the project in full. A bare "--remote" means the linked project,
+-- and on this computer the linked project is PRODUCTION.
 
 begin;
 

@@ -98,6 +98,22 @@ export function clearDraft(storage: StorageLike | null, userId: string | null | 
   try { storage.removeItem(draftKey(userId)); } catch { /* storage blocked */ }
 }
 
+/** Removes drafts left on this device by any other account (a session that ended without "Sign out"). */
+export function clearOtherDrafts(storage: StorageLike | null, userId: string | null | undefined): number {
+  if (!storage || !userId) return 0;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && k.startsWith(DRAFT_PREFIX) && k !== draftKey(userId)) keys.push(k);
+    }
+    for (const k of keys) storage.removeItem(k);
+    return keys.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Sign-out: removes every estimate draft on this device, whoever it belonged to. Returns how many were removed. */
 export function clearAllDrafts(storage: StorageLike | null = browserStorage()): number {
   if (!storage) return 0;

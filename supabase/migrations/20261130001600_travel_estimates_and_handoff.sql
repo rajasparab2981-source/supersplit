@@ -115,18 +115,26 @@ begin
       -- CHANGED: an estimator line keeps its label only while its unit price is
       -- untouched and the caller is not asking for a different label. Once its
       -- price changes it is the user's own figure, whatever label is sent.
+      -- The same holds for its name and section: a renamed or moved line must
+      -- not keep a badge that vouches for something else.
       source = case when trip_budget_items.source = 'cost_database'
                      and trip_budget_items.unit_price_minor = excluded.unit_price_minor
+                     and trip_budget_items.label = excluded.label
+                     and trip_budget_items.section = excluded.section
                      and coalesce(p ->> 'source', 'cost_database') = 'cost_database'
                     then 'cost_database'
                     when trip_budget_items.source = 'cost_database'
-                     and trip_budget_items.unit_price_minor <> excluded.unit_price_minor
+                     and (trip_budget_items.unit_price_minor <> excluded.unit_price_minor
+                       or trip_budget_items.label <> excluded.label
+                       or trip_budget_items.section <> excluded.section)
                     then 'user'
                     else excluded.source end,
       -- CHANGED: the provenance is never taken from the request (the insert
       -- above does not name the column). It is kept as it is, and cleared when
       -- the price changes.
       provenance = case when trip_budget_items.unit_price_minor = excluded.unit_price_minor
+                         and trip_budget_items.label = excluded.label
+                         and trip_budget_items.section = excluded.section
                         then trip_budget_items.provenance end,
       status = excluded.status, deleted_at = null;
   exception
@@ -757,7 +765,8 @@ begin
           and cb.verification_status in ('verified', 'unverified')
           and (cb.valid_until is null or cb.valid_until >= current_date)
           and cb.basis <> 'ceiling' and cb.amount_typical_minor is not null
-          and cb.destination_id = est.destination_id;
+          and cb.destination_id = est.destination_id
+          and exists (select 1 from public.travel_destinations d where d.id = cb.destination_id and d.active);
       if b.id is not null then
         fig_amount := b.amount_typical_minor; fig_currency := b.currency_code; fig_source := b.source_id;
         fig_status := b.verification_status; fig_as_of := b.observed_on; fig_from := (b.basis = 'from_price');

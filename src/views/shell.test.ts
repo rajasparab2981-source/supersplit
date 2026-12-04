@@ -90,6 +90,9 @@ describe('app shell screens render from real-shaped data', () => {
     const free = renderToString(h(ProfileView, { plan: { ...plan, plan: 'free', days_left: 0 }, toast: noop, onOpenPlan: noop }));
     expect(free).toContain('Premium features are paused');
     expect(renderToString(h(ProfileView, { plan: null, toast: noop, onOpenPlan: noop }))).toContain('Sign out');
+    // The data sources screen is offered to every signed-in user, once it is wired in.
+    expect(renderToString(h(ProfileView as never, { plan: null, toast: noop, onOpenPlan: noop, onOpenSources: noop }))).toContain('Data sources and licences');
+    expect(renderToString(h(ProfileView, { plan: null, toast: noop, onOpenPlan: noop }))).not.toContain('Data sources and licences');
   });
 
   it('Premium page compares the plans and takes no payment', () => {
@@ -132,6 +135,7 @@ describe('active tab and back target, per view', () => {
     ['premium from the Planner', { name: 'premium', from: 'planner' }, 'profile', { name: 'profile' }],
     ['premium from the estimator', { name: 'premium', from: 'estimate' }, 'profile', { name: 'estimate' }],
     ['admin', { name: 'admin' }, 'profile', { name: 'profile' }],
+    ['data sources', { name: 'sources' }, 'profile', { name: 'profile' }],
     ['estimate', { name: 'estimate' }, 'trips', { name: 'trips' }],
     ['settlements, all groups', { name: 'settlements' }, 'home', { name: 'home' }],
     ['settlements, one group from Home', { name: 'settlements', groupId: g }, 'groups', { name: 'home' }],

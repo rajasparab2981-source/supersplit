@@ -208,6 +208,18 @@ do $do$
 begin
   if (select count(*) from pg_catalog.pg_available_extensions e where e.name in ('pg_cron', 'http')) = 2 then
     execute 'create extension if not exists http with schema extensions';
+    -- Only the owner's own fetch function may reach the web: take the direct right away from everyone else.
+    declare fn record;
+    begin
+      for fn in select p.oid::regprocedure as sig from pg_catalog.pg_proc p
+                  join pg_catalog.pg_depend d on d.objid = p.oid and d.deptype = 'e'
+                  join pg_catalog.pg_extension e on e.oid = d.refobjid and e.extname = 'http'
+      loop
+        execute pg_catalog.format('revoke all on function %s from public, anon, authenticated', fn.sig);
+      end loop;
+    exception when others then
+      raise notice 'could not narrow the http functions: %', sqlerrm;
+    end;
     execute 'create extension if not exists pg_cron with schema pg_catalog';
     execute $q$select cron.schedule('splitpro-travel-rates', '20 0,6,12,18 * * *',
                                     'select private.travel_refresh_rates()')$q$;

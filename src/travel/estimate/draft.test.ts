@@ -1,6 +1,6 @@
 // The unfinished estimate kept on the device: per user, 7 days, gone on sign-out. Storage and clock are stand-ins.
 import { describe, expect, it } from 'vitest';
-import { DRAFT_MAX_AGE_MS, DRAFT_PREFIX, clearAllDrafts, clearDraft, draftKey, loadDraft, saveDraft, type StorageLike } from './draft';
+import { DRAFT_MAX_AGE_MS, DRAFT_PREFIX, clearAllDrafts, clearDraft, clearOtherDrafts, draftKey, loadDraft, saveDraft, type StorageLike } from './draft';
 
 function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial));
@@ -71,6 +71,16 @@ describe('estimate draft', () => {
     expect(clearAllDrafts(s)).toBe(2);
     expect([...s.data.keys()].sort()).toEqual(['other_app', 'splitpro_upi_v1']);
     expect(clearAllDrafts(s)).toBe(0);
+  });
+
+  it('opening the estimator removes drafts left by other accounts and keeps this one', () => {
+    const s = memoryStorage({ other_app: 'x' });
+    saveDraft(s, 'user-a', draft(), NOW);
+    saveDraft(s, 'user-b', draft(), NOW);
+    expect(clearOtherDrafts(s, 'user-b')).toBe(1);
+    expect([...s.data.keys()].sort()).toEqual(['other_app', draftKey('user-b')].sort());
+    expect(clearOtherDrafts(s, null)).toBe(0);
+    expect(clearOtherDrafts(null, 'user-b')).toBe(0);
   });
 
   it('does nothing, quietly, without storage, without a user, or when storage refuses', () => {

@@ -7,7 +7,7 @@ import { Li } from '../ui/LineIcons';
 import { Avatar } from '../ui/primitives';
 
 /** Account, plan, your details, appearance and legal links. */
-export function ProfileView({ plan, toast, onOpenPlan, onOpenAdmin = null }) {
+export function ProfileView({ plan, toast, onOpenPlan, onOpenAdmin = null, onOpenSources = null }) {
   const user = DB.getUser();
   const profile = DB.getProfile();
   const [name, setName] = useState(profile?.display_name || '');
@@ -103,6 +103,15 @@ export function ProfileView({ plan, toast, onOpenPlan, onOpenAdmin = null }) {
           <span className="list-main"><span className="list-title">Terms of Use</span></span>
           <span className="gcard-chev"><Li.Chevron size={18} /></span>
         </a>
+        {onOpenSources && (
+          <button type="button" className="list-row" onClick={onOpenSources}>
+            <span className="list-main">
+              <span className="list-title">Data sources and licences</span>
+              <span className="list-sub">Where the travel cost figures come from</span>
+            </span>
+            <span className="gcard-chev"><Li.Chevron size={18} /></span>
+          </button>
+        )}
         {admin && onOpenAdmin && (
           <button type="button" className="list-row" onClick={onOpenAdmin}>
             <span className="list-main">

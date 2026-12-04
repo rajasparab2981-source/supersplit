@@ -28,4 +28,16 @@ describe('travel migrations and the hosted "no UPDATE without WHERE" guard', () 
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) expect(unguarded(readFileSync(join(DIR, f), 'utf8')), f).toEqual([]);
   });
+
+  it('nor does the reverse script, which the database owner would run on a real project', () => {
+    const dir = join(__dirname, '..', 'rollback');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql'));
+    expect(files).toContain('travel_rollback.sql');
+    for (const f of files) {
+      const sql = readFileSync(join(dir, f), 'utf8');
+      expect(unguarded(sql), f).toEqual([]);
+      // It must really contain the UPDATE this check is about, with its WHERE clause.
+      if (f === 'travel_rollback.sql') expect(sql.replace(/\s+/g, ' ')).toContain("update public.trip_budget_items set source = 'user' where source = 'cost_database';");
+    }
+  });
 });

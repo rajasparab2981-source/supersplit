@@ -8,7 +8,7 @@ import {
 import { estimateTrip } from '../engine/estimate';
 import { buildHandoffPayload } from '../engine/handoff';
 import * as w from '../engine/wording';
-import { browserStorage, clearDraft, loadDraft, saveDraft } from './draft';
+import { browserStorage, clearDraft, clearOtherDrafts, loadDraft, saveDraft } from './draft';
 import { buildRequest, emptyForm, formFromSaved, formToSaved, furthestStep, prefsProblems, tripProblems } from './form';
 import { changeNotice, problemOf } from './format';
 import { Field, LoadProblem, StepHead, StepNav, useOnline } from './parts';
@@ -26,6 +26,7 @@ const newId = () => crypto.randomUUID();
 
 /** What to start from: the user's unfinished estimate if this device holds one, otherwise an empty form. */
 function startingPoint(storage, userId, today) {
+  clearOtherDrafts(storage, userId);
   const draft = loadDraft(storage, userId, Date.now());
   if (!draft) return { form: emptyForm(today), step: 1, estimateId: null, tripId: null, name: null, snapshot: null, restored: false };
   const form = formFromSaved(draft.inputs, today, draft.dateMode);

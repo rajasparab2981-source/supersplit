@@ -6,7 +6,7 @@ export interface ShellView { name: string; from?: string; groupId?: string; trip
 
 /** Every view the shell can show. */
 export const VIEW_NAMES = [
-  'home', 'groups', 'trips', 'profile', 'analytics', 'premium', 'admin', 'estimate', 'settlements', 'group', 'planner', 'trip',
+  'home', 'groups', 'trips', 'profile', 'analytics', 'premium', 'admin', 'sources', 'estimate', 'settlements', 'group', 'planner', 'trip',
 ] as const;
 
 const TABS: readonly string[] = ['home', 'groups', 'trips', 'analytics', 'profile'];
@@ -14,7 +14,7 @@ const TABS: readonly string[] = ['home', 'groups', 'trips', 'analytics', 'profil
 /** The tab shown as active for a view. */
 export function activeTabFor(view: ShellView): string {
   if (view.name === 'analytics') return 'home';
-  if (view.name === 'premium' || view.name === 'admin') return 'profile';
+  if (view.name === 'premium' || view.name === 'admin' || view.name === 'sources') return 'profile';
   if (view.name === 'estimate') return 'trips';
   if (view.name === 'settlements') return view.groupId ? 'groups' : 'home';
   if (TABS.includes(view.name)) return view.name;
@@ -37,7 +37,7 @@ export function backTargetFor(view: ShellView): ShellView | null {
     case 'home': case 'groups': case 'trips': case 'profile': return null;
     case 'analytics': return { name: 'home' };
     case 'premium': return premiumBackTarget(view.from);
-    case 'admin': return { name: 'profile' };
+    case 'admin': case 'sources': return { name: 'profile' };
     case 'estimate': return { name: 'trips' };
     case 'settlements': return view.groupId && view.from === 'group' ? { name: 'group', groupId: view.groupId } : { name: 'home' };
     case 'group': return { name: 'groups' };

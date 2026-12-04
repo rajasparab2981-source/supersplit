@@ -197,6 +197,18 @@ describe('the cost-database label on budget lines', () => {
     await tidy(r.trip_id);
   });
 
+  it('renaming or moving an estimator line also makes it your own figure, at the same price', async () => {
+    for (const change of [{ label: 'Flights per person' }, { section: 'transport' }]) {
+      const r = await handoff(asha, await request({ lines: [line({ label: 'Meals', unit_price_minor: 123400, benchmark_id: bInr })] }));
+      const [saved] = await savedLines(r.trip_id);
+      expect(saved).toMatchObject({ source: 'cost_database' });
+      await db.as(asha, 'select save_budget_item($1::jsonb)', [JSON.stringify({
+        id: saved!.id, trip_id: r.trip_id, section: 'food', label: 'Meals', unit_price_minor: 123400, source: 'cost_database', ...change })]);
+      expect((await savedLines(r.trip_id))[0], JSON.stringify(change)).toMatchObject({ source: 'user', provenance: null });
+      await tidy(r.trip_id);
+    }
+  });
+
   it('a new line made with save_budget_item never has a provenance', async () => {
     const trip = (await one(db.as<{ t: string }>(asha, `select create_trip($1, 'No provenance') as t`, [ashaGroup]))).t;
     const id = (await one(db.as<{ id: string }>(asha, 'select save_budget_item($1::jsonb) as id',
